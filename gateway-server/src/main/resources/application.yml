@@ -87,7 +87,9 @@ management:
 
 app:
   cors:
-    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:*}
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:5173,http://127.0.0.1:5173}
+  security:
+    strict-config: ${APP_SECURITY_STRICT:false}
 
 logging:
   level:

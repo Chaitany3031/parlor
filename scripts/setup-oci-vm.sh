@@ -47,6 +47,7 @@ if [ ! -f .env ]; then
   MYSQL_PW=$(openssl rand -hex 16)
   RABBIT_PW=$(openssl rand -hex 16)
   KC_ADMIN_PW=$(openssl rand -hex 12)
+  INTERNAL_SVC_TOKEN=$(openssl rand -hex 32)
 
   cp .env.example .env
   sed -i "s|API_DOMAIN=.*|API_DOMAIN=api-${IP_DASHED}.sslip.io|" .env
@@ -55,6 +56,7 @@ if [ ! -f .env ]; then
   sed -i "s|RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=${RABBIT_PW}|" .env
   sed -i "s|KEYCLOAK_ADMIN_PASSWORD=.*|KEYCLOAK_ADMIN_PASSWORD=${KC_ADMIN_PW}|" .env
   sed -i "s|KEYCLOAK_SERVICE_PASSWORD=.*|KEYCLOAK_SERVICE_PASSWORD=${KC_ADMIN_PW}|" .env
+  sed -i "s|INTERNAL_SERVICE_TOKEN=.*|INTERNAL_SERVICE_TOKEN=${INTERNAL_SVC_TOKEN}|" .env
 
   echo ""
   echo "Generated .env at ${APP_DIR}/.env"

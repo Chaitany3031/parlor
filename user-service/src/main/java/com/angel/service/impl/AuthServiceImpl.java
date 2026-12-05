@@ -10,6 +10,7 @@ import com.angel.repository.UserRepository;
 import com.angel.service.AuthService;
 import com.angel.service.KeyCloakService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKeyFactory;
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
@@ -61,7 +63,7 @@ public class AuthServiceImpl implements AuthService {
             throw new UserException("Username is already taken");
         }
 
-        keyCloakService.createUser(req);
+        String createdKeycloakUserId = keyCloakService.createUser(req);
 
         User user = new User();
         user.setUsername(req.getUsername());
@@ -70,7 +72,16 @@ public class AuthServiceImpl implements AuthService {
         user.setFullName(req.getFullName());
         user.setEmail(req.getEmail());
         user.setCreatedAt(LocalDateTime.now());
-        userRepository.save(user);
+        try {
+            userRepository.save(user);
+        } catch (Exception dbEx) {
+            try {
+                keyCloakService.deleteUser(createdKeycloakUserId);
+            } catch (Exception cleanupEx) {
+                log.warn("Failed to compensate delete Keycloak user {} after database persistence failure", createdKeycloakUserId);
+            }
+            throw dbEx;
+        }
 
         TokenRespone tokenRespone = keyCloakService.getUserAccessToken(req.getUsername(), req.getPassword(), "password", null);
         AuthResponse authResponse = new AuthResponse();

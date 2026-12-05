@@ -25,8 +25,16 @@ keycloak:
   service-password: ${KEYCLOAK_SERVICE_PASSWORD:}
   admin:
     client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:admin-cli}
-    username: ${KEYCLOAK_ADMIN_USERNAME:admin}
-    password: ${KEYCLOAK_ADMIN_PASSWORD:admin}
+    username: ${KEYCLOAK_ADMIN_USERNAME:}
+    password: ${KEYCLOAK_ADMIN_PASSWORD:}
+
+internal:
+  service:
+    token: ${INTERNAL_SERVICE_TOKEN:}
+
+app:
+  security:
+    strict-config: ${APP_SECURITY_STRICT:false}
 
 eureka:
   instance:

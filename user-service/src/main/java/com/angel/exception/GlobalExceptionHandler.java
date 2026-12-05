@@ -7,12 +7,19 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ExceptionResponse> handleResponseStatusException(ResponseStatusException ex, WebRequest req) {
+        String msg = ex.getReason() != null ? ex.getReason() : ex.getMessage();
+        return new ResponseEntity<>(new ExceptionResponse(msg, req.getDescription(false), LocalDateTime.now()), ex.getStatusCode());
+    }
 
     @ExceptionHandler(UserException.class)
     public ResponseEntity<ExceptionResponse> handleUserException(UserException ex, WebRequest req) {

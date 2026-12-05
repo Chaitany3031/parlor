@@ -3,6 +3,7 @@ package com.angel.service;
 import com.angel.exception.UserException;
 import com.angel.payload.dto.*;
 import com.angel.payload.response.TokenRespone;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,16 +46,41 @@ public class KeyCloakService {
     @Value("${keycloak.admin.client-id:admin-cli}")
     private String adminClientId;
 
-    @Value("${keycloak.admin.username:admin}")
+    @Value("${keycloak.admin.username:}")
     private String adminUsername;
 
-    @Value("${keycloak.admin.password:admin}")
+    @Value("${keycloak.admin.password:}")
     private String adminPassword;
+
+    @Value("${app.security.strict-config:false}")
+    private boolean strictConfig;
 
     private static final String GRANT_TYPE = "password";
     private static final String scope = "openid profile email";
 
     private final RestTemplate restTemplate;
+
+    @PostConstruct
+    public void validateConfiguration() {
+        if (!strictConfig) {
+            return;
+        }
+        if (isBlank(keycloakBaseUrl) || isBlank(keycloakRealm) || isBlank(clientId)) {
+            throw new IllegalStateException("Keycloak base-url, realm, and client-id must be configured in production");
+        }
+        if (isBlank(clientSecret) || isBlank(clientUuid)) {
+            throw new IllegalStateException("KEYCLOAK_CLIENT_SECRET and KEYCLOAK_CLIENT_UUID must be configured in production");
+        }
+        boolean hasServiceCreds = !isBlank(serviceUsername) && !isBlank(servicePassword);
+        boolean hasAdminCreds = !isBlank(adminUsername) && !isBlank(adminPassword);
+        if (!hasServiceCreds && !hasAdminCreds) {
+            throw new IllegalStateException("Keycloak admin/service credentials must be configured in production");
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
 
     private String keycloakAdminApi() {
         return keycloakBaseUrl + "/admin/realms/" + keycloakRealm + "/users";
@@ -64,9 +90,9 @@ public class KeyCloakService {
         return keycloakBaseUrl + "/realms/" + keycloakRealm + "/protocol/openid-connect/token";
     }
 
-    public void createUser(SignupDTO signupDTO) throws Exception {
-        String tokenUsername = (serviceUsername != null && !serviceUsername.isBlank()) ? serviceUsername : adminUsername;
-        String tokenPassword = (servicePassword != null && !servicePassword.isBlank()) ? servicePassword : adminPassword;
+    public String createUser(SignupDTO signupDTO) throws Exception {
+        String tokenUsername = !isBlank(serviceUsername) ? serviceUsername : adminUsername;
+        String tokenPassword = !isBlank(servicePassword) ? servicePassword : adminPassword;
         String ACCESS_TOKEN = getAdminAccessToken(
                 tokenUsername,
                 tokenPassword,
@@ -101,21 +127,66 @@ public class KeyCloakService {
         if (responseEntity.getStatusCode() == HttpStatus.CREATED) {
             log.info("Keycloak user created successfully: {}", signupDTO.getUsername());
 
-            KeycloakUserDTO user = fetchFirstUserByUsername(signupDTO.getUsername(), ACCESS_TOKEN);
+            String createdUserId = extractCreatedUserId(responseEntity.getHeaders().getLocation());
+            if (isBlank(createdUserId)) {
+                KeycloakUserDTO user = fetchFirstUserByUsername(signupDTO.getUsername(), ACCESS_TOKEN);
+                createdUserId = user.getId();
+            }
 
-            KeycloakRole role = getRoleByName(clientUuid, ACCESS_TOKEN, signupDTO.getRole().toString());
-
-            List<KeycloakRole> roles = new ArrayList<>();
-            roles.add(role);
-
-            assignRoleToUser(user.getId(),
-                    clientUuid,
-                    roles,
-                    ACCESS_TOKEN);
+            try {
+                KeycloakRole role = getRoleByName(clientUuid, ACCESS_TOKEN, signupDTO.getRole().toString());
+                List<KeycloakRole> roles = new ArrayList<>();
+                roles.add(role);
+                assignRoleToUser(createdUserId, clientUuid, roles, ACCESS_TOKEN);
+            } catch (Exception roleEx) {
+                try {
+                    deleteUser(createdUserId, ACCESS_TOKEN);
+                } catch (Exception cleanupEx) {
+                    log.warn("Failed to compensate delete Keycloak user {} after role assignment failure", createdUserId);
+                }
+                throw roleEx;
+            }
+            return createdUserId;
         } else {
             log.error("Keycloak user creation failed with status {}", responseEntity.getStatusCode());
             throw new Exception(responseEntity.getBody());
         }
+    }
+
+    public void deleteUser(String userId) throws Exception {
+        if (isBlank(userId)) {
+            return;
+        }
+        String tokenUsername = !isBlank(serviceUsername) ? serviceUsername : adminUsername;
+        String tokenPassword = !isBlank(servicePassword) ? servicePassword : adminPassword;
+        String accessToken = getAdminAccessToken(tokenUsername, tokenPassword, GRANT_TYPE, null).getAccessToken();
+        deleteUser(userId, accessToken);
+    }
+
+    private void deleteUser(String userId, String adminToken) {
+        if (isBlank(userId) || isBlank(adminToken)) {
+            return;
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(adminToken);
+        restTemplate.exchange(
+                keycloakAdminApi() + "/" + userId,
+                HttpMethod.DELETE,
+                new HttpEntity<>(headers),
+                Void.class
+        );
+    }
+
+    private String extractCreatedUserId(URI location) {
+        if (location == null || location.getPath() == null) {
+            return null;
+        }
+        String path = location.getPath();
+        int idx = path.lastIndexOf('/');
+        if (idx >= 0 && idx < path.length() - 1) {
+            return path.substring(idx + 1);
+        }
+        return null;
     }
 
     public TokenRespone getAdminAccessToken(String username,
@@ -130,8 +201,13 @@ public class KeyCloakService {
         requestBody.add("grant_type", grantType);
 
         if ("password".equalsIgnoreCase(grantType)) {
-            requestBody.add("username", username != null ? username : adminUsername);
-            requestBody.add("password", password != null ? password : adminPassword);
+            String resolvedUser = username != null ? username : adminUsername;
+            String resolvedPassword = password != null ? password : adminPassword;
+            if (isBlank(resolvedUser) || isBlank(resolvedPassword)) {
+                throw new IllegalStateException("Keycloak admin/service credentials are not configured");
+            }
+            requestBody.add("username", resolvedUser);
+            requestBody.add("password", resolvedPassword);
         } else if ("refresh_token".equalsIgnoreCase(grantType)) {
             requestBody.add("refresh_token", refreshToken);
         }

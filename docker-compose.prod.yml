@@ -105,6 +105,9 @@ services:
         condition: service_healthy
     environment:
       PORT: 5001
+      SPRING_PROFILES_ACTIVE: prod
+      APP_SECURITY_STRICT: "true"
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/userdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -233,6 +236,7 @@ services:
         condition: service_healthy
     environment:
       PORT: 5005
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/bookingdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -341,6 +345,7 @@ services:
         condition: service_healthy
     environment:
       PORT: 5008
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/reviewdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -370,7 +375,9 @@ services:
         condition: service_started
     environment:
       PORT: 5000
-      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-*}
+      SPRING_PROFILES_ACTIVE: prod
+      APP_SECURITY_STRICT: "true"
+      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:?CORS_ALLOWED_ORIGIN_PATTERNS must be set to explicit trusted frontend origin(s)}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-master}/protocol/openid-connect/certs
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
       JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"

@@ -15,6 +15,7 @@ import com.angel.service.client.UserFeignClient;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +38,9 @@ public class BookingController {
     private final UserFeignClient userFeignClient;
     private final ServiceOfferingFeignClient serviceOfferingFeignClient;
     private final PaymentFeignClient paymentFeignClient;
+
+    @Value("${internal.service.token:}")
+    private String internalServiceToken;
 
     private UserDTO requireUser(String jwt) {
         try {
@@ -152,7 +156,7 @@ public class BookingController {
                 log.warn("Failed to load salon {} for booking {}: {}", booking.getSalonId(), booking.getId(), e.getMessage());
             }
             try {
-                user = userFeignClient.getUserById(booking.getCustomerId()).getBody();
+                user = userFeignClient.getUserById(booking.getCustomerId(), internalServiceToken).getBody();
             } catch (Exception e) {
                 log.warn("Failed to load user {} for booking {}: {}", booking.getCustomerId(), booking.getId(), e.getMessage());
             }

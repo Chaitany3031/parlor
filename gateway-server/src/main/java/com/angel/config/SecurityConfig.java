@@ -1,5 +1,6 @@
 package com.angel.config;
 
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,8 +26,16 @@ import java.util.List;
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
-    @Value("${app.cors.allowed-origin-patterns:*}")
+    @Value("${app.cors.allowed-origin-patterns:http://localhost:5173,http://127.0.0.1:5173}")
     private String allowedOriginPatterns;
+
+    @Value("${app.security.strict-config:false}")
+    private boolean strictConfig;
+
+    @PostConstruct
+    public void validateCorsConfiguration() {
+        parseAndValidateOriginPatterns();
+    }
 
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity httpSecurity){
@@ -81,14 +90,27 @@ public class SecurityConfig {
         return httpSecurity.build();
     }
 
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration corsConfiguration = new CorsConfiguration();
-        List<String> patterns = Arrays.stream(allowedOriginPatterns.split(","))
+    private List<String> parseAndValidateOriginPatterns() {
+        List<String> patterns = Arrays.stream((allowedOriginPatterns != null ? allowedOriginPatterns : "").split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
-        corsConfiguration.setAllowedOriginPatterns(patterns.isEmpty() ? List.of("*") : patterns);
+        if (strictConfig) {
+            if (patterns.isEmpty()) {
+                throw new IllegalStateException("CORS_ALLOWED_ORIGIN_PATTERNS must be explicitly configured in production");
+            }
+            boolean hasWildcard = patterns.stream().anyMatch(p -> p.contains("*"));
+            if (hasWildcard) {
+                throw new IllegalStateException("CORS_ALLOWED_ORIGIN_PATTERNS cannot contain wildcard '*' in production");
+            }
+        }
+        return patterns.isEmpty() ? List.of("http://localhost:5173", "http://127.0.0.1:5173") : patterns;
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration corsConfiguration = new CorsConfiguration();
+        corsConfiguration.setAllowedOriginPatterns(parseAndValidateOriginPatterns());
         corsConfiguration.setAllowedMethods(Arrays.asList("GET","POST","PUT","DELETE","OPTIONS","PATCH"));
         corsConfiguration.setAllowedHeaders(Collections.singletonList("*"));
         corsConfiguration.setExposedHeaders(Collections.singletonList("Authorization"));

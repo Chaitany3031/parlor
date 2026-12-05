@@ -71,4 +71,36 @@ class AuthServiceImplTest {
         assertTrue(saved.getPassword().startsWith("pbkdf2$"));
         assertEquals("jwt-token", res.getJwt());
     }
+
+    @Test
+    void signupCompensatesByDeletingCreatedKeycloakUserWhenDatabaseSaveFails() throws Exception {
+        SignupDTO req = new SignupDTO();
+        req.setEmail("dbfail@example.com");
+        req.setFullName("DB Fail");
+        req.setPassword("PlainPass123");
+        req.setRole(UserRole.CUSTOMER);
+
+        when(userRepository.findByEmail("dbfail@example.com")).thenReturn(null);
+        when(userRepository.findByUsername("dbfail@example.com")).thenReturn(null);
+        when(keyCloakService.createUser(req)).thenReturn("kc-user-42");
+        when(userRepository.save(any(User.class))).thenThrow(new RuntimeException("MySQL write timeout"));
+
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.signup(req));
+        assertEquals("MySQL write timeout", ex.getMessage());
+        verify(keyCloakService).deleteUser("kc-user-42");
+    }
+
+    @Test
+    void signupRejectsDuplicateEmailWithoutTouchingKeycloak() {
+        SignupDTO req = new SignupDTO();
+        req.setEmail("dup@example.com");
+        req.setFullName("Duplicate");
+        req.setPassword("PlainPass123");
+        req.setRole(UserRole.CUSTOMER);
+
+        when(userRepository.findByEmail("dup@example.com")).thenReturn(new User());
+
+        assertThrows(UserException.class, () -> authService.signup(req));
+        verifyNoInteractions(keyCloakService);
+    }
 }

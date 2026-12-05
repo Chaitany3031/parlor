@@ -9,6 +9,7 @@ import com.angel.service.client.UserFeignClient;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,6 +25,9 @@ public class ReviewController {
     private final ReviewService reviewService;
     private final UserFeignClient userFeignClient;
     private final SalonFeignClient salonFeignClient;
+
+    @Value("${internal.service.token:}")
+    private String internalServiceToken;
 
     private UserDTO requireUser(String jwt) {
         try {
@@ -65,7 +69,7 @@ public class ReviewController {
         List<ReviewDTO> reviewDTOS = reviews.stream().map(review -> {
             UserDTO userDTO = null;
             try {
-                userDTO = userFeignClient.getUserById(review.getUserId()).getBody();
+                userDTO = userFeignClient.getUserById(review.getUserId(), internalServiceToken).getBody();
             } catch (Exception e) {
                 log.warn("Could not fetch reviewer {} for review {}: {}", review.getUserId(), review.getId(), e.getMessage());
             }
