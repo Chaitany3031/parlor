@@ -15,6 +15,7 @@ public class Salon {
     @Column(nullable = false)
     private String name;
     @ElementCollection
+    @Column(length = 1000)
     private List<String> images;
     @Column(nullable = false)
     private String address;

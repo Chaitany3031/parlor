@@ -24,8 +24,11 @@ export const createReview = ({ salonId, reviewData, jwt }) => async (dispatch) =
             headers: { Authorization: `Bearer ${token}` }
         });
         dispatch({ type: CREATE_REVIEW_SUCCESS, payload: response.data });
+        return response.data;
     } catch (error) {
-        dispatch({ type: CREATE_REVIEW_FAILURE, payload: error.response?.data?.message || error.message });
+        const message = error.response?.data?.message || error.message;
+        dispatch({ type: CREATE_REVIEW_FAILURE, payload: message });
+        throw new Error(message, { cause: error });
     }
 };
 

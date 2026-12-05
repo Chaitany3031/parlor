@@ -20,9 +20,11 @@ import com.stripe.model.checkout.Session;
 import com.stripe.param.checkout.SessionCreateParams;
 import lombok.RequiredArgsConstructor;
 import org.json.JSONObject;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -44,9 +46,16 @@ public class PaymentServiceImpl implements PaymentService {
     @Value("${razorpay.api.secret}")
     private String razorpayApiSecret;
 
+    @Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
+
     @Override
+    @Transactional
     public PaymentLinkResponse createOrder(UserDTO userDTO, BookingDTO bookingDTO, PaymentMethod paymentMethod) throws RazorpayException, StripeException {
         Long amount = (long) bookingDTO.getTotalPrice();
+        if (amount <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment amount must be positive");
+        }
 
         PaymentOrder order = new PaymentOrder();
         order.setAmount(amount);
@@ -58,31 +67,27 @@ public class PaymentServiceImpl implements PaymentService {
 
         PaymentLinkResponse paymentLinkResponse = new PaymentLinkResponse();
 
-        if(paymentMethod.equals(PaymentMethod.RAZORPAY)){
-            if (razorpayApiKey != null && !razorpayApiKey.isBlank()) {
-                PaymentLink paymentLink = createRazorpayPaymentLink(userDTO,savedOrder.getAmount(),savedOrder.getId());
-
-                String paymentUrl = paymentLink.get("short_url");
-                String paymentUrlId = paymentLink.get("id");
-                paymentLinkResponse.setPayment_link_url(paymentUrl);
-                paymentLinkResponse.setGetPayment_link_id(paymentUrlId);
-
-                savedOrder.setPaymentLinkId(paymentUrlId);
-                paymentOrderRepository.save(savedOrder);
-            } else {
-                String testPaymentId = "plink_test_" + savedOrder.getId();
-                paymentLinkResponse.setPayment_link_url("http://localhost:3000/payment-success/" + savedOrder.getId());
-                paymentLinkResponse.setGetPayment_link_id(testPaymentId);
-                savedOrder.setPaymentLinkId(testPaymentId);
-                paymentOrderRepository.save(savedOrder);
+        if (paymentMethod.equals(PaymentMethod.RAZORPAY)) {
+            if (razorpayApiKey == null || razorpayApiKey.isBlank() || razorpayApiSecret == null || razorpayApiSecret.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Razorpay payment gateway is not configured");
             }
-        }else{
-            if (stripeSecretKey != null && !stripeSecretKey.isBlank()) {
-                String paymentUrl = createStripePaymentLink(userDTO,savedOrder.getAmount(),savedOrder.getId());
-                paymentLinkResponse.setPayment_link_url(paymentUrl);
-            } else {
-                paymentLinkResponse.setPayment_link_url("http://localhost:3000/payment-success/" + savedOrder.getId());
+            PaymentLink paymentLink = createRazorpayPaymentLink(userDTO, savedOrder.getAmount(), savedOrder.getId());
+            String paymentUrl = paymentLink.get("short_url");
+            String paymentUrlId = paymentLink.get("id");
+            paymentLinkResponse.setPayment_link_url(paymentUrl);
+            paymentLinkResponse.setGetPayment_link_id(paymentUrlId);
+
+            savedOrder.setPaymentLinkId(paymentUrlId);
+            paymentOrderRepository.save(savedOrder);
+        } else {
+            if (stripeSecretKey == null || stripeSecretKey.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stripe payment gateway is not configured");
             }
+            Session session = createStripeCheckoutSession(userDTO, savedOrder.getAmount(), savedOrder.getId());
+            paymentLinkResponse.setPayment_link_url(session.getUrl());
+            paymentLinkResponse.setGetPayment_link_id(session.getId());
+            savedOrder.setPaymentLinkId(session.getId());
+            paymentOrderRepository.save(savedOrder);
         }
         return paymentLinkResponse;
     }
@@ -90,8 +95,8 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     public PaymentOrder getPaymentOrderById(Long id) throws Exception {
         PaymentOrder paymentOrder = paymentOrderRepository.findById(id).orElse(null);
-        if(paymentOrder == null){
-            throw new Exception("payment order not found");
+        if (paymentOrder == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment order not found");
         }
         return paymentOrder;
     }
@@ -103,79 +108,123 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public PaymentLink createRazorpayPaymentLink(UserDTO userDTO, Long Amount, Long orderId) throws RazorpayException {
-        Long amount = Amount*100;
-            RazorpayClient razorpayClient = new RazorpayClient(razorpayApiKey,razorpayApiSecret);
+        Long amount = Amount * 100;
+        RazorpayClient razorpayClient = new RazorpayClient(razorpayApiKey, razorpayApiSecret);
         JSONObject paymentLinkRequest = new JSONObject();
-        paymentLinkRequest.put("amount",amount);
-        paymentLinkRequest.put("currency","INR");
+        paymentLinkRequest.put("amount", amount);
+        paymentLinkRequest.put("currency", "INR");
 
         JSONObject customer = new JSONObject();
-        customer.put("name",userDTO.getFullName());
-        customer.put("email",userDTO.getEmail());
-
-
-        paymentLinkRequest.put("customer",customer);
+        customer.put("name", userDTO.getFullName());
+        customer.put("email", userDTO.getEmail());
+        paymentLinkRequest.put("customer", customer);
 
         JSONObject notify = new JSONObject();
-        notify.put("email",true);
+        notify.put("email", true);
+        paymentLinkRequest.put("notify", notify);
 
-
-        paymentLinkRequest.put("notify",notify);
-
-        paymentLinkRequest.put("reminder_enable",true);
-
-        paymentLinkRequest.put("callback_url","http://localhost:3000/payment-success/"+orderId);
-
-        paymentLinkRequest.put("callback_method","get");
-
+        paymentLinkRequest.put("reminder_enable", true);
+        paymentLinkRequest.put("callback_url", frontendUrl + "/payment-success/" + orderId);
+        paymentLinkRequest.put("callback_method", "get");
 
         return razorpayClient.paymentLink.create(paymentLinkRequest);
     }
 
     @Override
-    public String createStripePaymentLink(UserDTO userDTO, Long amount, Long orderId) throws StripeException {
+    public Session createStripeCheckoutSession(UserDTO userDTO, Long amount, Long orderId) throws StripeException {
         Stripe.apiKey = stripeSecretKey;
-        SessionCreateParams params = SessionCreateParams.builder().addPaymentMethodType(SessionCreateParams.PaymentMethodType.CARD).setMode(SessionCreateParams.Mode.PAYMENT)
-                .setSuccessUrl("http://localhost:3000/payment-success/"+orderId).setCancelUrl("http://localhost:3000/payment/cancel").addLineItem(SessionCreateParams.LineItem.builder().setQuantity(1L).setPriceData(SessionCreateParams.LineItem.PriceData.builder().setCurrency("usd").setUnitAmount(amount*100).setProductData(SessionCreateParams.LineItem.PriceData.ProductData.builder().setName("salon appointment booking").build()).build()).build()).build();
-        Session session = Session.create(params);
-        return session.getUrl();
+        SessionCreateParams params = SessionCreateParams.builder()
+                .addPaymentMethodType(SessionCreateParams.PaymentMethodType.CARD)
+                .setMode(SessionCreateParams.Mode.PAYMENT)
+                .setSuccessUrl(frontendUrl + "/payment-success/" + orderId + "?session_id={CHECKOUT_SESSION_ID}")
+                .setCancelUrl(frontendUrl + "/payment/cancel")
+                .addLineItem(SessionCreateParams.LineItem.builder()
+                        .setQuantity(1L)
+                        .setPriceData(SessionCreateParams.LineItem.PriceData.builder()
+                                .setCurrency("inr")
+                                .setUnitAmount(amount * 100)
+                                .setProductData(SessionCreateParams.LineItem.PriceData.ProductData.builder()
+                                        .setName("Salon appointment booking")
+                                        .build())
+                                .build())
+                        .build())
+                .build();
+        return Session.create(params);
     }
 
     @Override
-    public Boolean proceedPayment(PaymentOrder paymentOrder, String paymentId, String paymentLinkId) throws RazorpayException {
-        if(paymentOrder == null){
+    @Transactional
+    public Boolean proceedPayment(PaymentOrder paymentOrder, String paymentId, String paymentLinkId) throws RazorpayException, StripeException {
+        if (paymentOrder == null) {
             return false;
         }
-        if(paymentOrder.getStatus().equals(PaymentOrderStatus.PENDING)){
-            if(paymentOrder.getPaymentMethod().equals(PaymentMethod.RAZORPAY)){
-                if(razorpayApiKey != null && !razorpayApiKey.isBlank()){
-                    RazorpayClient razorpayClient = new RazorpayClient(razorpayApiKey,razorpayApiSecret);
-                    Payment payment = razorpayClient.payments.fetch(paymentId);
-                    Integer amount = payment.get("amount");
-                    String status = payment.get("status");
-                    if(status.equals("captured")){
-    //                    produce kafka event
-                        bookingEventProducer.sentBookingUpdateEvent(paymentOrder);
-                        notificationEventProducer.sentNotification(paymentOrder.getBookingId(),
-                                paymentOrder.getUserId(),
-                                paymentOrder.getSalonId());
-
-                        paymentOrder.setStatus(PaymentOrderStatus.SUCCESS);
-                        paymentOrderRepository.save(paymentOrder);
-                        return true;
-                    }
-                    return false;
-                }else{
-                    paymentOrder.setStatus(PaymentOrderStatus.SUCCESS);
-                    paymentOrderRepository.save(paymentOrder);
-                    return true;
-                }
-            }else{
-                paymentOrder.setStatus(PaymentOrderStatus.SUCCESS);
-                paymentOrderRepository.save(paymentOrder);
-                return true;
-            }
+        if (paymentOrder.getStatus() == PaymentOrderStatus.SUCCESS) {
+            return true; // Idempotent: already confirmed
         }
-        return false;
+        if (paymentOrder.getStatus() != PaymentOrderStatus.PENDING) {
+            return false;
+        }
+
+        boolean verified = false;
+        long expectedPaise = paymentOrder.getAmount() * 100L;
+
+        if (paymentOrder.getPaymentMethod() == PaymentMethod.RAZORPAY) {
+            if (razorpayApiKey == null || razorpayApiKey.isBlank() || razorpayApiSecret == null || razorpayApiSecret.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Razorpay payment gateway is not configured");
+            }
+            if (paymentId == null || paymentId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "paymentId is required");
+            }
+            RazorpayClient razorpayClient = new RazorpayClient(razorpayApiKey, razorpayApiSecret);
+            Payment payment = razorpayClient.payments.fetch(paymentId);
+            Number paidAmount = payment.get("amount");
+            String status = payment.get("status");
+            String currency = payment.get("currency");
+
+            boolean paymentCaptured = "captured".equalsIgnoreCase(status)
+                    && "INR".equalsIgnoreCase(currency)
+                    && paidAmount != null
+                    && paidAmount.longValue() >= expectedPaise;
+
+            boolean linkMatches = true;
+            if (paymentOrder.getPaymentLinkId() != null && !paymentOrder.getPaymentLinkId().isBlank()) {
+                PaymentLink link = razorpayClient.paymentLink.fetch(paymentOrder.getPaymentLinkId());
+                String linkStatus = link.get("status");
+                Number linkAmountPaid = link.get("amount_paid");
+                linkMatches = "paid".equalsIgnoreCase(linkStatus)
+                        && linkAmountPaid != null
+                        && linkAmountPaid.longValue() >= expectedPaise
+                        && (paymentLinkId == null || paymentOrder.getPaymentLinkId().equals(paymentLinkId));
+            }
+            verified = paymentCaptured && linkMatches;
+        } else if (paymentOrder.getPaymentMethod() == PaymentMethod.STRIPE) {
+            if (stripeSecretKey == null || stripeSecretKey.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stripe payment gateway is not configured");
+            }
+            String sessionId = (paymentId != null && !paymentId.isBlank()) ? paymentId : paymentOrder.getPaymentLinkId();
+            if (sessionId == null || sessionId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stripe session_id is required");
+            }
+            Stripe.apiKey = stripeSecretKey;
+            Session session = Session.retrieve(sessionId);
+            verified = "paid".equalsIgnoreCase(session.getPaymentStatus())
+                    && session.getAmountTotal() != null
+                    && session.getAmountTotal() >= expectedPaise;
+        }
+
+        if (!verified) {
+            return false;
+        }
+
+        paymentOrder.setStatus(PaymentOrderStatus.SUCCESS);
+        paymentOrderRepository.save(paymentOrder);
+
+        bookingEventProducer.sentBookingUpdateEvent(paymentOrder);
+        notificationEventProducer.sentNotification(
+                paymentOrder.getBookingId(),
+                paymentOrder.getUserId(),
+                paymentOrder.getSalonId()
+        );
+        return true;
     }
 }

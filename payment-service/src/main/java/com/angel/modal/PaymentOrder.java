@@ -3,11 +3,7 @@ package com.angel.modal;
 import com.angel.domain.PaymentMethod;
 import com.angel.domain.PaymentOrderStatus;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import lombok.Data;
 
 @Entity
@@ -16,12 +12,17 @@ public class PaymentOrder {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     private Long id;
+    @Version
+    private Long version;
     @Column(nullable = false)
     private Long amount;
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PaymentOrderStatus status=PaymentOrderStatus.PENDING;
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PaymentMethod paymentMethod;
+    @Column(unique = true)
     private String paymentLinkId;
     @Column(nullable = false)
     private Long userId;

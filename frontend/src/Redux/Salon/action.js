@@ -28,19 +28,29 @@ export const createSalon = (reqData) => async (dispatch) => {
     });
 
     try {
-        const token = reqData?.jwt || localStorage.getItem('jwt');
+        let token = reqData?.jwt || localStorage.getItem('jwt');
+        if (!token || token === 'null' || token === 'undefined') {
+            const userResponse = await api.post('/auth/signup', reqData.ownerDetails);
+            token = userResponse.data?.jwt;
+            if (token) {
+                localStorage.setItem('jwt', token);
+                if (userResponse.data?.refresh_token) {
+                    localStorage.setItem('refresh_token', userResponse.data.refresh_token);
+                }
+            }
+        }
         const response = await api.post(API_BASE_URL, reqData.salonDetails, {
             headers: {
                 Authorization: `Bearer ${token}`
             }
         });
-        if (reqData.navigate) {
-            reqData.navigate('/salon-dashboard');
-        }
         dispatch({
             type: CREATE_SALON_SUCCESS,
             payload: response.data
         });
+        if (reqData.navigate) {
+            reqData.navigate('/salon-dashboard');
+        }
     } catch (error) {
         dispatch({
             type: CREATE_SALON_FAILURE,
@@ -73,6 +83,14 @@ export const updateSalon = ({ salonId, salon, jwt }) => async (dispatch) => {
     }
 };
 
+const getAuthHeaders = (explicitToken) => {
+    const token = explicitToken || localStorage.getItem('jwt');
+    if (!token || token === 'null' || token === 'undefined') {
+        return {};
+    }
+    return { Authorization: `Bearer ${token}` };
+};
+
 export const fetchSalons = () => async (dispatch) => {
     dispatch({
         type: FETCH_SALONS_REQUEST
@@ -80,13 +98,8 @@ export const fetchSalons = () => async (dispatch) => {
 
     try {
         const response = await api.get(API_BASE_URL, {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('jwt')}`
-            }
+            headers: getAuthHeaders()
         });
-
-        console.log('Salons fetched --------- ',response.data);
-        
 
         dispatch({
             type: FETCH_SALONS_SUCCESS,
@@ -107,9 +120,7 @@ export const fetchSalonById = (salonId) => async (dispatch) => {
 
     try {
         const response = await api.get(`${API_BASE_URL}/${salonId}`, {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('jwt')}`
-            }
+            headers: getAuthHeaders()
         });
         dispatch({
             type: FETCH_SALON_BY_ID_SUCCESS,
@@ -129,11 +140,9 @@ export const fetchSalonByOwner = (jwt) => async (dispatch) => {
     });
 
     try {
-        const token = (typeof jwt === 'object' && jwt !== null ? jwt.jwt : jwt) || localStorage.getItem('jwt');
+        const explicitToken = typeof jwt === 'object' && jwt !== null ? jwt.jwt : jwt;
         const response = await api.get(`${API_BASE_URL}/owner`, {
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
+            headers: getAuthHeaders(explicitToken)
         });
         dispatch({
             type: FETCH_SALON_BY_OWNER_SUCCESS,
@@ -153,11 +162,8 @@ export const searchSalons = ({ jwt, city }) => async (dispatch) => {
     });
 
     try {
-        const token = jwt || localStorage.getItem('jwt');
         const response = await api.get(`${API_BASE_URL}/search`, {
-            headers: {
-                Authorization: `Bearer ${token}`
-            },
+            headers: getAuthHeaders(jwt),
             params: {
                 city: city
             }

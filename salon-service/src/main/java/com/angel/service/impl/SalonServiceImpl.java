@@ -7,7 +7,9 @@ import com.angel.repository.SalonRepository;
 import com.angel.service.SalonService;
 import lombok.NoArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 @Service
@@ -34,11 +36,11 @@ public class SalonServiceImpl implements SalonService {
     @Override
     public Salon updateSalon(SalonDTO salon, UserDTO user, Long salonId) throws Exception {
         Salon existingSalon = salonRepository.findById(salonId).orElse(null);
-        if(existingSalon == null){
-            throw new Exception("salon does not exist");
+        if (existingSalon == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Salon does not exist");
         }
-        if(existingSalon.getOwnerId() != null && !existingSalon.getOwnerId().equals(user.getId())){
-            throw new Exception("no permission");
+        if (existingSalon.getOwnerId() == null || !existingSalon.getOwnerId().equals(user.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to update this salon");
         }
         existingSalon.setCity(salon.getCity());
         existingSalon.setName(salon.getName());
@@ -47,7 +49,6 @@ public class SalonServiceImpl implements SalonService {
         existingSalon.setImages(salon.getImages());
         existingSalon.setOpenTime(salon.getOpenTime());
         existingSalon.setCloseTime(salon.getCloseTime());
-        existingSalon.setOwnerId(user.getId());
         existingSalon.setPhoneNo(salon.getPhoneNo());
         return salonRepository.save(existingSalon);
     }
@@ -60,8 +61,8 @@ public class SalonServiceImpl implements SalonService {
     @Override
     public Salon getSalonById(Long salonId) throws Exception {
         Salon salon = salonRepository.findById(salonId).orElse(null);
-        if(salon == null){
-            throw new Exception("salon does not exist");
+        if (salon == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Salon does not exist");
         }
         return salon;
     }

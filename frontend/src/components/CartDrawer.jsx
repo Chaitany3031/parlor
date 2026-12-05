@@ -1,4 +1,3 @@
-import React from "react";
 import { Drawer, IconButton, Button, Divider } from "@mui/material";
 import {
   Close as CloseIcon,

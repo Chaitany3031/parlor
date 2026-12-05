@@ -1,20 +1,21 @@
-import React, { useEffect } from 'react'
-import { Card, Divider, Grid, CircularProgress } from '@mui/material'
+import { useEffect } from 'react'
+import { Card, Divider, CircularProgress } from '@mui/material'
 import { useDispatch, useSelector } from 'react-redux'
-import { getSalonReport } from '../../Redux/Booking/action'
+import { fetchSalonBookings, getSalonReport } from '../../Redux/Booking/action'
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney'
 import EventAvailableIcon from '@mui/icons-material/EventAvailable'
 import CancelIcon from '@mui/icons-material/Cancel'
 
 const Payment = () => {
   const dispatch = useDispatch()
-  const { booking } = useSelector((store) => store)
+  const booking = useSelector((state) => state.booking)
   const report = booking?.report
 
   useEffect(() => {
     const jwt = localStorage.getItem('jwt')
     if (jwt) {
       dispatch(getSalonReport(jwt))
+      dispatch(fetchSalonBookings(jwt))
     }
   }, [dispatch])
 
@@ -39,7 +40,7 @@ const Payment = () => {
               ₹{report?.totalEarnings || 0}
             </h2>
             <Divider />
-            <p className="text-xs text-green-700 pt-3">Net earnings from completed bookings</p>
+            <p className="text-xs text-green-700 pt-3">Net earnings from confirmed bookings</p>
           </Card>
 
           <Card className="rounded-xl shadow-md p-6 bg-gradient-to-br from-blue-50 to-sky-100 border border-blue-200">
@@ -64,7 +65,7 @@ const Payment = () => {
               </div>
             </div>
             <h2 className="font-extrabold text-3xl text-gray-900 pb-2">
-              {report?.totalCancelledBookings || 0}
+              {report?.cancelledBookings ?? report?.totalCancelledBookings ?? 0}
             </h2>
             <Divider />
             <p className="text-xs text-red-700 pt-3">Refunded or cancelled appointments</p>

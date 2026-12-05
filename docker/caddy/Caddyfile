@@ -1,0 +1,19 @@
+{$API_DOMAIN} {
+    encode gzip zstd
+
+    reverse_proxy gateway-server:5000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
+
+{$KEYCLOAK_DOMAIN:auth.localhost} {
+    reverse_proxy keycloak:8080 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

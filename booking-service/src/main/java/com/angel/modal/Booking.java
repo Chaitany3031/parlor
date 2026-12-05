@@ -19,6 +19,8 @@ public class Booking {
     private LocalDateTime endTime;
     @ElementCollection
     private Set<Long> serviceIds;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private BookingStatus status=BookingStatus.PENDING;
     private int totalPrice;
 }

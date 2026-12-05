@@ -32,55 +32,48 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
   },
 }));
 
-function createData(name, calories, fat, carbs, protein) {
-  return { name, calories, fat, carbs, protein };
-}
-
-const rows = [
-  createData('Frozen yoghurt', 159, 6.0, 24, 4.0),
-  createData('Ice cream sandwich', 237, 9.0, 37, 4.3),
-  createData('Eclair', 262, 16.0, 24, 6.0),
-  createData('Cupcake', 305, 3.7, 67, 4.3),
-  createData('Gingerbread', 356, 16.0, 49, 3.9),
-];
-
 export default function CategoryTable() {
   const dispatch = useDispatch()
-  const {salon,category} = useSelector(store=>store)
-  useEffect(()=>{
-if(salon.salon){
-  dispatch(getCategoriesBySalon({jwt:localStorage.getItem('jwt'),
-    salonId:salon.salon?.id
-  }))
-}
-  },[salon.salon])
+  const salon = useSelector((state) => state.salon)
+  const category = useSelector((state) => state.category)
+  useEffect(() => {
+    if (salon.salon?.id) {
+      dispatch(getCategoriesBySalon({
+        jwt: localStorage.getItem('jwt'),
+        salonId: salon.salon.id
+      }))
+    }
+  }, [salon.salon, dispatch])
   return (
     <>
-   {/* <h1 className="pb-5 font-bold text-xl">Categories</h1> */}
     <TableContainer component={Paper}>
       <Table sx={{ minWidth: 700 }} aria-label="customized table">
         <TableHead>
           <TableRow>
             <StyledTableCell>Image</StyledTableCell>
             <StyledTableCell align="right">Title</StyledTableCell>
-            {/* <StyledTableCell align="right">PRICE</StyledTableCell> */}
             <StyledTableCell align="right">Update</StyledTableCell>
-            {/* <StyledTableCell align="right">Status</StyledTableCell>
-            <StyledTableCell align="right">Cancel</StyledTableCell> */}
           </TableRow>
         </TableHead>
         <TableBody>
-          {category.categories.map((item) => (
-            <StyledTableRow key={item.name}>
+          {(category?.categories || []).map((item, index) => (
+            <StyledTableRow key={item.id || item.name || index}>
               <StyledTableCell component="th" scope="row">
                <div className='flex gap-1 flex-wrap'>
-                <img className='w-20 rounded-md' src={item.image} alt="" />
+                <img
+                  className='w-20 h-16 object-cover rounded-md'
+                  src={item.image || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=200&q=80'}
+                  alt={item.name}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=200&q=80';
+                  }}
+                />
                 </div>
               </StyledTableCell>
               <StyledTableCell align="right">{item.name}</StyledTableCell>
-              {/* <StyledTableCell align="right">{row.fat}</StyledTableCell> */}
               <StyledTableCell className='space-y-2' align="right">
-                <IconButton>
+                <IconButton disabled title="Category ID">
                   <Edit/> 
                 </IconButton>
               </StyledTableCell>

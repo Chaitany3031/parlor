@@ -1,5 +1,7 @@
 package com.angel.service.impl;
 
+import com.angel.domain.UserRole;
+import com.angel.exception.UserException;
 import com.angel.modal.User;
 import com.angel.payload.dto.SignupDTO;
 import com.angel.payload.response.AuthResponse;
@@ -10,7 +12,11 @@ import com.angel.service.KeyCloakService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Base64;
 
 @Service
 @RequiredArgsConstructor
@@ -42,10 +48,24 @@ public class AuthServiceImpl implements AuthService {
         if (req.getUsername() == null || req.getUsername().isBlank()) {
             req.setUsername(req.getEmail());
         }
+        if (req.getRole() == UserRole.ADMIN) {
+            throw new UserException("Self-registration as ADMIN is not allowed");
+        }
+        if (req.getRole() == null) {
+            req.setRole(UserRole.CUSTOMER);
+        }
+        if (userRepository.findByEmail(req.getEmail()) != null) {
+            throw new UserException("Email is already registered");
+        }
+        if (userRepository.findByUsername(req.getUsername()) != null) {
+            throw new UserException("Username is already taken");
+        }
+
         keyCloakService.createUser(req);
+
         User user = new User();
         user.setUsername(req.getUsername());
-        user.setPassword(req.getPassword());
+        user.setPassword(hashPassword(req.getPassword()));
         user.setRole(req.getRole());
         user.setFullName(req.getFullName());
         user.setEmail(req.getEmail());
@@ -69,5 +89,13 @@ public class AuthServiceImpl implements AuthService {
         authResponse.setJwt(tokenRespone.getAccessToken());
         authResponse.setMessage("Token refresh success");
         return authResponse;
+    }
+
+    private String hashPassword(String rawPassword) throws Exception {
+        byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
+        PBEKeySpec spec = new PBEKeySpec(rawPassword.toCharArray(), salt, 65536, 256);
+        byte[] hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        return "pbkdf2$" + Base64.getEncoder().encodeToString(salt) + "$" + Base64.getEncoder().encodeToString(hash);
     }
 }

@@ -1,5 +1,3 @@
-import React from 'react'
-
 const HomeServiceCard = ({item}) => {
   return (
     <div className='flex justify-center items-center flex-col gap-4 rounded-lg p-5 bg-pink-500 w-32 h-48'>

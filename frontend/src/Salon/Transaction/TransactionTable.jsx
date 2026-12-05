@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { styled } from '@mui/material/styles';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -37,23 +37,24 @@ const formatDateTime = (isoString) => {
   try {
     const parts = isoString.split('T');
     return `${parts[0]} ${parts[1] ? parts[1].substring(0, 5) : ''}`;
-  } catch (e) {
+  } catch {
     return isoString;
   }
 };
 
 export default function TransactionTable() {
+  const booking = useSelector((state) => state.booking);
+  const salon = useSelector((state) => state.salon);
   const dispatch = useDispatch();
-  const { booking } = useSelector((store) => store);
 
   useEffect(() => {
     const jwt = localStorage.getItem('jwt');
-    if (jwt) {
+    if (jwt && salon.salon) {
       dispatch(fetchSalonBookings(jwt));
     }
-  }, [dispatch]);
+  }, [salon.salon, dispatch]);
 
-  const bookingsList = booking?.bookings || [];
+  const bookingsList = booking?.salonBookings || [];
 
   return (
     <div>
@@ -99,24 +100,24 @@ export default function TransactionTable() {
                     #{item.id}
                   </StyledTableCell>
                   <StyledTableCell>
-                    <p className="font-medium">{item.customer?.fullName || item.user?.fullName || `Customer #${item.customerId}`}</p>
-                    <p className="text-xs text-gray-400">{item.customer?.email || item.user?.email || ''}</p>
+                    <p className="font-medium">{item.userDTO?.fullName || item.customer?.fullName || item.user?.fullName || `Customer #${item.customerId}`}</p>
+                    <p className="text-xs text-gray-400">{item.userDTO?.email || item.customer?.email || item.user?.email || ''}</p>
                   </StyledTableCell>
                   <StyledTableCell>
-                    {item.services && item.services.length > 0
-                      ? item.services.map((s) => s.name).join(', ')
+                    {(item.serviceDTOS || item.services || []).length > 0
+                      ? (item.serviceDTOS || item.services).map((s) => s.name).join(', ')
                       : 'General Service'}
                   </StyledTableCell>
                   <StyledTableCell align="right" className="font-bold text-green-700">
                     ₹{item.totalPrice}
                   </StyledTableCell>
                   <StyledTableCell align="center">
-                    <Chip label="ONLINE (Razorpay)" size="small" variant="outlined" color="primary" />
+                    <Chip label={item.paymentMethod || 'ONLINE'} size="small" variant="outlined" color="primary" />
                   </StyledTableCell>
                   <StyledTableCell align="center">
                     <Chip
-                      label={item.status === 'CANCELLED' ? 'FAILED' : 'PAID'}
-                      color={item.status === 'CANCELLED' ? 'error' : 'success'}
+                      label={item.status === 'CONFIRMED' || item.status === 'COMPLETED' ? 'PAID' : (item.status || 'PENDING')}
+                      color={item.status === 'CANCELLED' ? 'error' : item.status === 'PENDING' ? 'warning' : 'success'}
                       size="small"
                     />
                   </StyledTableCell>

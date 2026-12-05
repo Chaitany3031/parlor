@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -56,23 +56,24 @@ const formatDateTime = (isoString) => {
     const date = parts[0];
     const time = parts[1] ? parts[1].substring(0, 5) : '';
     return `${date} ${time}`;
-  } catch (e) {
+  } catch {
     return isoString;
   }
 };
 
 export default function BookingTable() {
   const dispatch = useDispatch();
-  const { booking } = useSelector((store) => store);
+  const booking = useSelector((state) => state.booking);
+  const salon = useSelector((state) => state.salon);
   const [anchorEl, setAnchorEl] = useState(null);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
 
   useEffect(() => {
     const jwt = localStorage.getItem('jwt');
-    if (jwt) {
+    if (jwt && salon.salon) {
       dispatch(fetchSalonBookings(jwt));
     }
-  }, [dispatch]);
+  }, [salon.salon, dispatch]);
 
   const handleOpenMenu = (event, bookingId) => {
     setAnchorEl(event.currentTarget);
@@ -97,7 +98,7 @@ export default function BookingTable() {
     handleCloseMenu();
   };
 
-  const bookingsList = booking?.bookings || [];
+  const bookingsList = booking?.salonBookings || [];
 
   return (
     <div>
@@ -141,8 +142,8 @@ export default function BookingTable() {
                   </StyledTableCell>
                   <StyledTableCell>
                     <div className="flex flex-wrap gap-1">
-                      {item.services && item.services.length > 0 ? (
-                        item.services.map((service, idx) => (
+                      {(item.serviceDTOS || item.services || []).length > 0 ? (
+                        (item.serviceDTOS || item.services).map((service, idx) => (
                           <Chip
                             key={idx}
                             label={service.name}
@@ -165,8 +166,8 @@ export default function BookingTable() {
                     ₹{item.totalPrice}
                   </StyledTableCell>
                   <StyledTableCell align="left">
-                    <p className="font-medium">{item.customer?.fullName || item.user?.fullName || `User #${item.customerId}`}</p>
-                    <p className="text-xs text-gray-400">{item.customer?.email || item.user?.email || ''}</p>
+                    <p className="font-medium">{item.userDTO?.fullName || item.customer?.fullName || item.user?.fullName || `User #${item.customerId}`}</p>
+                    <p className="text-xs text-gray-400">{item.userDTO?.email || item.customer?.email || item.user?.email || ''}</p>
                   </StyledTableCell>
                   <StyledTableCell align="center">
                     <Chip

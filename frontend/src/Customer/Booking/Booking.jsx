@@ -1,11 +1,12 @@
-import React, { useEffect } from 'react'
+import { useEffect } from 'react'
 import BookinCard from './BookinCard'
 import { useDispatch, useSelector } from 'react-redux'
 import { fetchCustomerBookings } from '../../Redux/Booking/action'
 import { CircularProgress } from '@mui/material'
 
 const Booking = () => {
-  const { booking, auth } = useSelector((store) => store)
+  const booking = useSelector((state) => state.booking)
+  const auth = useSelector((state) => state.auth)
   const dispatch = useDispatch()
 
   useEffect(() => {
@@ -15,7 +16,7 @@ const Booking = () => {
     }
   }, [dispatch])
 
-  const bookingsList = booking?.bookings || []
+  const bookingsList = booking?.customerBookings || booking?.bookings || []
 
   return (
     <div className='px-5 md:flex flex-col items-center mt-10 min-h-screen'>

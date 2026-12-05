@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient("BOOKING-SERVICE")
 public interface BookingFeignClient {
-    @GetMapping("/api/bookings/{bookingId}")
+    @GetMapping("/api/bookings/internal/{bookingId}")
     public ResponseEntity<BookingDTO> getBookingsById(
             @PathVariable("bookingId") Long bookingId
     ) throws Exception;

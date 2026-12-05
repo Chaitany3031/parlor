@@ -1,4 +1,3 @@
-import React from 'react'
 import { ArrowRightAlt } from '@mui/icons-material'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -21,9 +20,10 @@ const getStatusColor = (status) => {
 
 const BookinCard = ({ item }) => {
   const dispatch = useDispatch()
-  const salonName = item?.salon?.name || 'Salon'
-  const serviceList = item?.services || []
-  const firstServiceImage = serviceList[0]?.image || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=300&q=80'
+  const salonObj = item?.salonDTO || item?.salon
+  const salonName = salonObj?.name || 'Salon'
+  const serviceList = item?.serviceDTOS || item?.services || []
+  const firstServiceImage = serviceList[0]?.image || salonObj?.images?.[0] || 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=300&q=80'
 
   const startDate = item?.startTime ? item.startTime.split('T')[0] : 'N/A'
   const startTime = item?.startTime && item.startTime.includes('T') ? item.startTime.split('T')[1].substring(0, 5) : ''

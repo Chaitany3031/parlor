@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { Card, Button, Chip } from '@mui/material';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -11,7 +11,9 @@ import AddCircleIcon from '@mui/icons-material/AddCircle';
 const HomePage = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { salon, booking, auth } = useSelector((store) => store);
+  const salon = useSelector((state) => state.salon);
+  const booking = useSelector((state) => state.booking);
+  const auth = useSelector((state) => state.auth);
 
   const salonData = salon?.salon || salon?.selectedSalon;
   const report = booking?.report;
@@ -30,7 +32,7 @@ const HomePage = () => {
     try {
       const parts = isoString.split('T');
       return `${parts[0]} ${parts[1] ? parts[1].substring(0, 5) : ''}`;
-    } catch (e) {
+    } catch {
       return isoString;
     }
   };

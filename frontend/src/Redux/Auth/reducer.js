@@ -46,18 +46,23 @@ const authReducer = (state = initialState,action) =>{
         //     }   
         
         case GET_USER_FAILURE:
+            return{
+                ...state,
+                isLoading:false,
+                user:null,
+                jwt:null,
+                error:action.payload
+            }
         case LOGIN_FAILURE:
         case REGISTER_FAILURE:        
             return{
                 ...state,
                 isLoading:false,
                 error:action.payload
-                // fetchingUser:false
             }    
         
         case LOGOUT:
-            localStorage.removeItem('jwt')
-            return{...state,jwt:null,user:null}    
+            return{...state,jwt:null,user:null,error:null}    
         default:
             return state    
     }
