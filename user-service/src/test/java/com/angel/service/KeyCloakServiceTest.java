@@ -18,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -66,7 +67,7 @@ class KeyCloakServiceTest {
         dto.setFullName("Fail Role");
         dto.setEmail("failrole@example.com");
         dto.setUsername("failrole@example.com");
-        dto.setPassword("CustPass@123");
+        dto.setPassword("test-input-" + UUID.randomUUID());
         dto.setRole(UserRole.CUSTOMER);
 
         TokenRespone adminToken = new TokenRespone();
@@ -110,7 +111,7 @@ class KeyCloakServiceTest {
         dto.setFullName("Existing");
         dto.setEmail("existing@example.com");
         dto.setUsername("existing@example.com");
-        dto.setPassword("CustPass@123");
+        dto.setPassword("test-input-" + UUID.randomUUID());
         dto.setRole(UserRole.CUSTOMER);
 
         TokenRespone adminToken = new TokenRespone();
