@@ -112,8 +112,28 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional
     public Booking updateBooking(Long bookingId, BookingStatus status) throws Exception {
+        if (status == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking status is required");
+        }
         Booking booking = getBookingById(bookingId);
+        BookingStatus current = booking.getStatus();
+        if (current == status) {
+            return booking;
+        }
+        if (current == BookingStatus.CANCELLED || current == BookingStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot change booking status from " + current + " to " + status);
+        }
+        if (current == BookingStatus.PENDING && status == BookingStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Pending booking must be confirmed before completion");
+        }
+        if (current == BookingStatus.CONFIRMED && status == BookingStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Confirmed booking cannot revert to PENDING");
+        }
         booking.setStatus(status);
         return bookingRepository.save(booking);
     }
@@ -138,7 +158,7 @@ public class BookingServiceImpl implements BookingService {
     public SalonReport getSalonReport(Long salonId) {
         List<Booking> bookings = getBookingsBySalon(salonId);
         int totalEarnings = bookings.stream()
-                .filter(b -> b.getStatus() == BookingStatus.CONFIRMED)
+                .filter(b -> b.getStatus() == BookingStatus.CONFIRMED || b.getStatus() == BookingStatus.COMPLETED)
                 .mapToInt(Booking::getTotalPrice)
                 .sum();
         Integer totalBookings = bookings.size();
@@ -159,14 +179,62 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public Booking bookingSuccess(PaymentOrder order) throws Exception {
-        Booking existingBooking = getBookingById(order.getBookingId());
+        if (order == null || order.getBookingId() == null) {
+            throw new IllegalArgumentException("Payment order bookingId is required");
+        }
+        Booking existingBooking = bookingRepository.findByIdForUpdate(order.getBookingId())
+                .orElse(null);
+        if (existingBooking == null) {
+            existingBooking = getBookingById(order.getBookingId());
+        }
+
+        if ("FAILED".equalsIgnoreCase(order.getStatus())) {
+            if (existingBooking.getStatus() == BookingStatus.PENDING) {
+                existingBooking.setStatus(BookingStatus.CANCELLED);
+                return bookingRepository.save(existingBooking);
+            }
+            return existingBooking;
+        }
+
+        if (order.getStatus() != null && !"SUCCESS".equalsIgnoreCase(order.getStatus())) {
+            throw new IllegalStateException("Unexpected payment status: " + order.getStatus());
+        }
+
+        if (existingBooking.getStatus() == BookingStatus.CONFIRMED
+                || existingBooking.getStatus() == BookingStatus.COMPLETED) {
+            return existingBooking;
+        }
         if (existingBooking.getStatus() == BookingStatus.CANCELLED) {
             throw new IllegalStateException("Cannot confirm a cancelled booking");
         }
         if (order.getSalonId() != null && !existingBooking.getSalonId().equals(order.getSalonId())) {
             throw new IllegalStateException("Payment order salon mismatch");
         }
+        if (order.getUserId() != null && !existingBooking.getCustomerId().equals(order.getUserId())) {
+            throw new IllegalStateException("Payment order customer mismatch");
+        }
+        if (order.getAmount() != null && order.getAmount() < existingBooking.getTotalPrice()) {
+            throw new IllegalStateException("Payment order amount is less than booking total");
+        }
         existingBooking.setStatus(BookingStatus.CONFIRMED);
         return bookingRepository.save(existingBooking);
+    }
+
+    @Override
+    @Transactional
+    public int expirePendingBookings(LocalDateTime cutoff) {
+        List<Booking> staleBookings = bookingRepository.findByStatusAndCreatedAtBefore(BookingStatus.PENDING, cutoff);
+        int count = 0;
+        for (Booking candidate : staleBookings) {
+            Booking locked = bookingRepository.findByIdForUpdate(candidate.getId()).orElse(candidate);
+            if (locked.getStatus() == BookingStatus.PENDING
+                    && locked.getCreatedAt() != null
+                    && locked.getCreatedAt().isBefore(cutoff)) {
+                locked.setStatus(BookingStatus.CANCELLED);
+                bookingRepository.save(locked);
+                count++;
+            }
+        }
+        return count;
     }
 }

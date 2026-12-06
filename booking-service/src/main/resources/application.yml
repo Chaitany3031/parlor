@@ -18,6 +18,17 @@ spring:
     host: ${RABBITMQ_HOST:localhost}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+app:
+  security:
+    strict-config: ${APP_SECURITY_STRICT:false}
+
+booking:
+  pending-expiration-minutes: ${BOOKING_PENDING_EXPIRATION_MINUTES:15}
+  pending-cleanup-interval-ms: ${BOOKING_PENDING_CLEANUP_INTERVAL_MS:60000}
 
 eureka:
   instance:

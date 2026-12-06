@@ -9,6 +9,7 @@ import com.angel.service.NotificationService;
 import com.angel.service.client.BookingFeignClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,13 +24,16 @@ public class NotificationSercviceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final BookingFeignClient bookingFeignClient;
 
+    @Value("${internal.service.token:}")
+    private String internalServiceToken;
+
     @Override
     public NotificationDTO createNotification(Notification notification) throws Exception {
         Notification savedNotification = notificationRepository.save(notification);
         BookingDTO bookingDTO = null;
         if (savedNotification.getBookingId() != null) {
             try {
-                bookingDTO = bookingFeignClient.getBookingsById(savedNotification.getBookingId()).getBody();
+                bookingDTO = bookingFeignClient.getBookingsById(savedNotification.getBookingId(), internalServiceToken).getBody();
             } catch (Exception e) {
                 log.warn("Could not enrich notification {} with booking {}: {}", savedNotification.getId(), savedNotification.getBookingId(), e.getMessage());
             }

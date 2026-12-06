@@ -10,6 +10,7 @@ import com.angel.service.client.BookingFeignClient;
 import com.angel.service.client.SalonFeignClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +32,9 @@ public class SalonNotificationController {
     private final NotificationService notificationService;
     private final BookingFeignClient bookingFeignClient;
     private final SalonFeignClient salonFeignClient;
+
+    @Value("${internal.service.token:}")
+    private String internalServiceToken;
 
     @GetMapping("/salon/{salonId}")
     public ResponseEntity<List<NotificationDTO>> getNotificationBySalonId(
@@ -54,7 +58,7 @@ public class SalonNotificationController {
             BookingDTO bookingDTO = null;
             if (notification.getBookingId() != null) {
                 try {
-                    bookingDTO = bookingFeignClient.getBookingsById(notification.getBookingId()).getBody();
+                    bookingDTO = bookingFeignClient.getBookingsById(notification.getBookingId(), internalServiceToken).getBody();
                 } catch (Exception e) {
                     log.warn("Could not fetch booking {}: {}", notification.getBookingId(), e.getMessage());
                 }

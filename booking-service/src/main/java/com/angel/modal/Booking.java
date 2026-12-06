@@ -3,11 +3,17 @@ package com.angel.modal;
 import com.angel.domain.BookingStatus;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.Set;
 
 @Entity
+@Table(name = "booking", indexes = {
+        @Index(name = "idx_booking_status_created_at", columnList = "status, created_at"),
+        @Index(name = "idx_booking_salon_start", columnList = "salon_id, start_time")
+})
 @Data
 public class Booking {
     @Id
@@ -20,7 +26,16 @@ public class Booking {
     @ElementCollection
     private Set<Long> serviceIds;
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 32)
     private BookingStatus status=BookingStatus.PENDING;
     private int totalPrice;
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
 }

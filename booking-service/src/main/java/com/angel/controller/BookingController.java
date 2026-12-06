@@ -13,6 +13,7 @@ import com.angel.service.client.SalonFeignClient;
 import com.angel.service.client.ServiceOfferingFeignClient;
 import com.angel.service.client.UserFeignClient;
 import feign.FeignException;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +22,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +44,16 @@ public class BookingController {
 
     @Value("${internal.service.token:}")
     private String internalServiceToken;
+
+    @Value("${app.security.strict-config:false}")
+    private boolean strictConfig;
+
+    @PostConstruct
+    public void validateInternalTokenConfig() {
+        if (strictConfig && (internalServiceToken == null || internalServiceToken.isBlank())) {
+            throw new IllegalStateException("INTERNAL_SERVICE_TOKEN must be configured when strict security config is enabled");
+        }
+    }
 
     private UserDTO requireUser(String jwt) {
         try {
@@ -115,7 +128,8 @@ public class BookingController {
             if (status == null) {
                 status = HttpStatus.BAD_GATEWAY;
             }
-            throw new ResponseStatusException(status, "Payment service error: " + e.getMessage(), e);
+            log.warn("Payment link creation failed for booking {} with status {}: {}", booking.getId(), status.value(), e.getMessage());
+            throw new ResponseStatusException(status, "Could not initialize payment checkout", e);
         }
     }
 
@@ -166,8 +180,16 @@ public class BookingController {
 
     @GetMapping("/internal/{bookingId}")
     public ResponseEntity<BookingDTO> getBookingByIdInternal(
-            @PathVariable Long bookingId
+            @PathVariable Long bookingId,
+            @RequestHeader(value = "X-Internal-Token", required = false) String internalToken
     ) throws Exception {
+        if (internalServiceToken == null || internalServiceToken.isBlank()
+                || internalToken == null || internalToken.isBlank()
+                || !MessageDigest.isEqual(
+                        internalServiceToken.getBytes(StandardCharsets.UTF_8),
+                        internalToken.getBytes(StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal service token");
+        }
         Booking booking = bookingService.getBookingById(bookingId);
         return ResponseEntity.ok(getBookingDTOs(List.of(booking)).iterator().next());
     }

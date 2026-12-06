@@ -24,8 +24,10 @@
 | `KEYCLOAK_SERVICE_PASSWORD` | Yes | Keycloak user-management password | *(matches `KEYCLOAK_ADMIN_PASSWORD`)* |
 | `RAZORPAY_API_KEY` | Yes (for Razorpay) | Live/Test Razorpay Key ID (rotate old key first) | `rzp_live_...` |
 | `RAZORPAY_API_SECRET` | Yes (for Razorpay) | Live/Test Razorpay Key Secret | `...` |
+| `RAZORPAY_WEBHOOK_SECRET` | Yes (for webhooks) | Razorpay Webhook Signing Secret | `...` |
 | `STRIPE_API_KEY` | Optional | Stripe publishable key | `` |
 | `STRIPE_API_SECRET` | Optional | Stripe secret key | `` |
+| `STRIPE_WEBHOOK_SECRET` | Optional | Stripe Webhook Signing Secret (`whsec_...`) | `` |
 
 ## 2. Frontend / Vercel Project Environment Variables
 

@@ -122,5 +122,11 @@ class SecurityConfigTest {
                 .header("Authorization", "Bearer admin-tok")
                 .exchange()
                 .expectStatus().isOk();
+
+        // Gateway permits signed payment gateway webhooks without JWT, while protecting user payment endpoints
+        client.post().uri("/api/payments/webhook/razorpay").exchange().expectStatus().isOk();
+        client.post().uri("/api/payments/webhook/stripe").exchange().expectStatus().isOk();
+        client.post().uri("/api/payments/create").exchange().expectStatus().isUnauthorized();
+        client.patch().uri("/api/payments/proceed").exchange().expectStatus().isUnauthorized();
     }
 }

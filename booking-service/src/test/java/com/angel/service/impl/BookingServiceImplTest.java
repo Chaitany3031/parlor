@@ -6,6 +6,7 @@ import com.angel.dto.SalonDTO;
 import com.angel.dto.ServiceDTO;
 import com.angel.dto.UserDTO;
 import com.angel.modal.Booking;
+import com.angel.modal.PaymentOrder;
 import com.angel.modal.SalonReport;
 import com.angel.repository.BookingRepository;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -92,5 +94,109 @@ class BookingServiceImplTest {
 
         assertThrows(ResponseStatusException.class,
                 () -> bookingService.createBooking(req, new UserDTO(), new SalonDTO(), Set.of(svc)));
+    }
+
+    @Test
+    void bookingSuccessHandlesConfirmationFailureMismatchesAndIdempotency() throws Exception {
+        Booking pending = new Booking();
+        pending.setId(11L);
+        pending.setSalonId(5L);
+        pending.setCustomerId(7L);
+        pending.setTotalPrice(600);
+        pending.setStatus(BookingStatus.PENDING);
+
+        when(bookingRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(pending));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PaymentOrder underpaid = new PaymentOrder();
+        underpaid.setBookingId(11L);
+        underpaid.setSalonId(5L);
+        underpaid.setUserId(7L);
+        underpaid.setAmount(100L);
+        underpaid.setStatus("SUCCESS");
+        assertThrows(IllegalStateException.class, () -> bookingService.bookingSuccess(underpaid));
+
+        PaymentOrder validSuccess = new PaymentOrder();
+        validSuccess.setBookingId(11L);
+        validSuccess.setSalonId(5L);
+        validSuccess.setUserId(7L);
+        validSuccess.setAmount(600L);
+        validSuccess.setStatus("SUCCESS");
+        Booking confirmedNow = bookingService.bookingSuccess(validSuccess);
+        assertEquals(BookingStatus.CONFIRMED, confirmedNow.getStatus());
+
+        // Duplicate booking success event is idempotent
+        Booking duplicateConfirmed = bookingService.bookingSuccess(validSuccess);
+        assertEquals(BookingStatus.CONFIRMED, duplicateConfirmed.getStatus());
+
+        // FAILED payment cancels PENDING booking, but NEVER cancels an already CONFIRMED booking
+        Booking pending2 = new Booking();
+        pending2.setId(12L);
+        pending2.setStatus(BookingStatus.PENDING);
+        when(bookingRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(pending2));
+
+        PaymentOrder failedOrder = new PaymentOrder();
+        failedOrder.setBookingId(12L);
+        failedOrder.setStatus("FAILED");
+        assertEquals(BookingStatus.CANCELLED, bookingService.bookingSuccess(failedOrder).getStatus());
+
+        PaymentOrder lateFailedAfterConfirmed = new PaymentOrder();
+        lateFailedAfterConfirmed.setBookingId(11L);
+        lateFailedAfterConfirmed.setStatus("FAILED");
+        assertEquals(BookingStatus.CONFIRMED, bookingService.bookingSuccess(lateFailedAfterConfirmed).getStatus());
+    }
+
+    @Test
+    void expirePendingBookingsReleasesSlotAndStatusTransitionsAreGuarded() throws Exception {
+        LocalDateTime tomorrowSlot = LocalDateTime.now().plusDays(1).withHour(14).withMinute(0).withSecond(0).withNano(0);
+
+        Booking stalePending = new Booking();
+        stalePending.setId(21L);
+        stalePending.setSalonId(5L);
+        stalePending.setStartTime(tomorrowSlot);
+        stalePending.setEndTime(tomorrowSlot.plusMinutes(45));
+        stalePending.setStatus(BookingStatus.PENDING);
+        stalePending.setCreatedAt(LocalDateTime.now().minusMinutes(16));
+
+        Booking concurrentlyConfirmed = new Booking();
+        concurrentlyConfirmed.setId(23L);
+        concurrentlyConfirmed.setSalonId(5L);
+        concurrentlyConfirmed.setStatus(BookingStatus.CONFIRMED);
+        concurrentlyConfirmed.setCreatedAt(LocalDateTime.now().minusMinutes(20));
+
+        when(bookingRepository.findByStatusAndCreatedAtBefore(eq(BookingStatus.PENDING), any(LocalDateTime.class)))
+                .thenReturn(List.of(stalePending, concurrentlyConfirmed));
+        when(bookingRepository.findByIdForUpdate(21L)).thenReturn(Optional.of(stalePending));
+        when(bookingRepository.findByIdForUpdate(23L)).thenReturn(Optional.of(concurrentlyConfirmed));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        int expired = bookingService.expirePendingBookings(LocalDateTime.now().minusMinutes(15));
+        assertEquals(1, expired);
+        assertEquals(BookingStatus.CANCELLED, stalePending.getStatus());
+        assertEquals(BookingStatus.CONFIRMED, concurrentlyConfirmed.getStatus());
+
+        // Slot becomes available again once stale PENDING booking is expired -> CANCELLED
+        when(bookingRepository.findBySalonId(5L)).thenReturn(List.of(stalePending));
+        SalonDTO salon = new SalonDTO();
+        salon.setId(5L);
+        salon.setOpenTime(LocalTime.of(9, 0));
+        salon.setCloseTime(LocalTime.of(21, 0));
+        assertTrue(bookingService.isTimeSlotAvailable(salon, tomorrowSlot, tomorrowSlot.plusMinutes(45)));
+
+        // Invalid state transitions rejected
+        when(bookingRepository.findById(21L)).thenReturn(Optional.of(stalePending));
+        assertThrows(ResponseStatusException.class,
+                () -> bookingService.updateBooking(21L, BookingStatus.CONFIRMED));
+
+        Booking confirmed = new Booking();
+        confirmed.setId(22L);
+        confirmed.setStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(22L)).thenReturn(Optional.of(confirmed));
+        assertThrows(ResponseStatusException.class,
+                () -> bookingService.updateBooking(22L, BookingStatus.PENDING));
+
+        assertEquals(BookingStatus.COMPLETED, bookingService.updateBooking(22L, BookingStatus.COMPLETED).getStatus());
+        assertThrows(ResponseStatusException.class,
+                () -> bookingService.updateBooking(22L, BookingStatus.CANCELLED));
     }
 }

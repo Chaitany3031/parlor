@@ -8,7 +8,15 @@ import {
     CREATE_PAYMENT_FAILURE,
 } from "./actionTypes";
 
-export const paymentSuccessAction = ({ paymentId, paymentLinkId, paymentOrderId, jwt }) => async (dispatch) => {
+export const paymentSuccessAction = ({
+    paymentId,
+    paymentLinkId,
+    paymentOrderId,
+    paymentLinkReferenceId,
+    paymentLinkStatus,
+    signature,
+    jwt,
+}) => async (dispatch) => {
     dispatch({ type: PAYMENT_SUCCESS_REQUEST });
     try {
         const token = jwt || localStorage.getItem("jwt");
@@ -16,6 +24,9 @@ export const paymentSuccessAction = ({ paymentId, paymentLinkId, paymentOrderId,
         if (paymentId) params.paymentId = paymentId;
         if (paymentLinkId) params.paymentLinkId = paymentLinkId;
         if (paymentOrderId) params.paymentOrderId = paymentOrderId;
+        if (paymentLinkReferenceId) params.paymentLinkReferenceId = paymentLinkReferenceId;
+        if (paymentLinkStatus) params.paymentLinkStatus = paymentLinkStatus;
+        if (signature) params.signature = signature;
         const response = await api.patch(
             `/api/payments/proceed`,
             null,

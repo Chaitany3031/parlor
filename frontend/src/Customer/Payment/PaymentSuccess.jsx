@@ -19,6 +19,9 @@ const PaymentSuccess = () => {
 
     const razorpayPaymentId = getQueryParam('razorpay_payment_id')
     const paymentLinkId = getQueryParam('razorpay_payment_link_id')
+    const paymentLinkReferenceId = getQueryParam('razorpay_payment_link_reference_id')
+    const paymentLinkStatus = getQueryParam('razorpay_payment_link_status')
+    const razorpaySignature = getQueryParam('razorpay_signature')
     const stripeSessionId = getQueryParam('session_id')
     const paymentId = razorpayPaymentId || stripeSessionId
     const missingParams = !paymentId && !paymentLinkId && !routeOrderId
@@ -32,22 +35,20 @@ const PaymentSuccess = () => {
                 paymentId,
                 paymentLinkId,
                 paymentOrderId: routeOrderId,
+                paymentLinkReferenceId,
+                paymentLinkStatus,
+                signature: razorpaySignature,
                 jwt: localStorage.getItem('jwt')
             })
         ).catch(() => {
             setVerificationFailed(true)
         })
-    }, [missingParams, paymentId, paymentLinkId, routeOrderId, dispatch])
+    }, [missingParams, paymentId, paymentLinkId, paymentLinkReferenceId, paymentLinkStatus, razorpaySignature, routeOrderId, dispatch])
 
     return (
         <div className='min-h-[90vh] flex justify-center items-center px-4'>
             <div className="bg-white text-slate-800 p-8 w-full max-w-md border rounded-2xl shadow-xl flex flex-col gap-6 items-center justify-center text-center">
-                {payment?.loading ? (
-                    <div className="space-y-4">
-                        <CircularProgress color="secondary" />
-                        <p className="text-gray-500">Verifying your payment with the salon...</p>
-                    </div>
-                ) : missingParams || verificationFailed || payment?.error ? (
+                {missingParams || verificationFailed || payment?.error ? (
                     <>
                         <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-3xl font-bold">
                             !
@@ -65,7 +66,7 @@ const PaymentSuccess = () => {
                             </Button>
                         </div>
                     </>
-                ) : (
+                ) : payment?.paymentSuccess ? (
                     <>
                         <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center text-3xl font-bold">
                             ✓
@@ -90,6 +91,11 @@ const PaymentSuccess = () => {
                             </Button>
                         </div>
                     </>
+                ) : (
+                    <div className="space-y-4">
+                        <CircularProgress color="secondary" />
+                        <p className="text-gray-500">Verifying your payment with the salon...</p>
+                    </div>
                 )}
             </div>
         </div>

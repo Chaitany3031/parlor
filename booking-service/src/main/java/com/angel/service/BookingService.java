@@ -10,6 +10,7 @@ import com.angel.modal.PaymentOrder;
 import com.angel.modal.SalonReport;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -22,4 +23,5 @@ public interface BookingService {
     List<Booking> getBookingsByDate(LocalDate date , Long salonId);
     SalonReport getSalonReport(Long salonId);
     Booking bookingSuccess(PaymentOrder order) throws Exception;
+    int expirePendingBookings(LocalDateTime cutoff);
 }

@@ -19,19 +19,33 @@ spring:
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
 
-app:
-  frontend:
-    url: ${FRONTEND_URL:http://localhost:5173}
-
 razorpay:
   api:
     key: ${RAZORPAY_API_KEY:}
     secret: ${RAZORPAY_API_SECRET:}
+  webhook:
+    secret: ${RAZORPAY_WEBHOOK_SECRET:}
 
 stripe:
   api:
     key: ${STRIPE_API_KEY:}
     secret: ${STRIPE_API_SECRET:}
+  webhook:
+    secret: ${STRIPE_WEBHOOK_SECRET:}
+
+internal:
+  service:
+    token: ${INTERNAL_SERVICE_TOKEN:}
+
+app:
+  frontend:
+    url: ${FRONTEND_URL:http://localhost:5173}
+  security:
+    strict-config: ${APP_SECURITY_STRICT:false}
+
+payment:
+  pending-expiration-minutes: ${PAYMENT_PENDING_EXPIRATION_MINUTES:15}
+  pending-cleanup-interval-ms: ${PAYMENT_PENDING_CLEANUP_INTERVAL_MS:60000}
 
 eureka:
   instance:

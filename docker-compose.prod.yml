@@ -236,6 +236,7 @@ services:
         condition: service_healthy
     environment:
       PORT: 5005
+      APP_SECURITY_STRICT: "true"
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/bookingdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
@@ -272,6 +273,8 @@ services:
         condition: service_healthy
     environment:
       PORT: 5006
+      APP_SECURITY_STRICT: "true"
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/paymentdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -282,8 +285,10 @@ services:
       FRONTEND_URL: ${FRONTEND_URL}
       RAZORPAY_API_KEY: ${RAZORPAY_API_KEY:-}
       RAZORPAY_API_SECRET: ${RAZORPAY_API_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       STRIPE_API_KEY: ${STRIPE_API_KEY:-}
       STRIPE_API_SECRET: ${STRIPE_API_SECRET:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
       JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"
     healthcheck:
@@ -312,6 +317,7 @@ services:
         condition: service_healthy
     environment:
       PORT: 5007
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notificationdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}

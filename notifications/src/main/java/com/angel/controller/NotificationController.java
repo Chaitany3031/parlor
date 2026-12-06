@@ -12,6 +12,7 @@ import com.angel.service.client.SalonFeignClient;
 import com.angel.service.client.UserFeignClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +30,9 @@ public class NotificationController {
     private final BookingFeignClient bookingFeignClient;
     private final UserFeignClient userFeignClient;
     private final SalonFeignClient salonFeignClient;
+
+    @Value("${internal.service.token:}")
+    private String internalServiceToken;
 
     private UserDTO requireUser(String jwt) {
         try {
@@ -49,7 +53,7 @@ public class NotificationController {
             return null;
         }
         try {
-            return bookingFeignClient.getBookingsById(bookingId).getBody();
+            return bookingFeignClient.getBookingsById(bookingId, internalServiceToken).getBody();
         } catch (Exception e) {
             log.warn("Could not fetch booking {}: {}", bookingId, e.getMessage());
             return null;

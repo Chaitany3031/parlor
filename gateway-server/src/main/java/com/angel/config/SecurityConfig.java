@@ -44,6 +44,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers("/api/*/internal/**").denyAll()
                         .pathMatchers("/auth/**", "/actuator/health/**").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/payments/webhook/**").permitAll()
                         .pathMatchers("/api/salons/owner",
                                 "/api/categories/salon-owner/**",
                                 "/api/notifications/salon-owner/**",
