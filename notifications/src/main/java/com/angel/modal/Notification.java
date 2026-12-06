@@ -1,10 +1,8 @@
 package com.angel.modal;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
@@ -20,5 +18,6 @@ public class Notification {
     private Long userId;
     private Long bookingId;
     private Long salonId;
+    @CreationTimestamp
     private LocalDateTime createdAt;
 }

@@ -1,0 +1,15 @@
+# Local development / E2E override on top of docker-compose.prod.yml
+# Usage: docker compose -f docker-compose.prod.yml -f docker-compose.local.yml up -d --build
+services:
+  gateway-server:
+    ports:
+      - "127.0.0.1:5000:5000"
+  eureka-server:
+    ports:
+      - "127.0.0.1:8070:8070"
+  keycloak:
+    ports:
+      - "127.0.0.1:8080:8080"
+  rabbitmq:
+    ports:
+      - "127.0.0.1:15672:15672"

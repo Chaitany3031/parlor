@@ -1,33 +1,52 @@
 server:
-  port: 5006
+  port: ${PORT:5006}
 spring:
   application:
     name: payment-service
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: ${JPA_SHOW_SQL:false}
   datasource:
-    url: jdbc:mysql://localhost:3306/paymentdb?createDatabaseIfNotExist=true
-    username: root
-    password: root
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/paymentdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:root}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   rabbitmq:
-    port: 5672
+    port: ${RABBITMQ_PORT:5672}
     host: ${RABBITMQ_HOST:localhost}
-    username: guest
-    password: guest
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
 
 razorpay:
   api:
-    key: "rzp_live_Trm1XAMU5gUoki"
-    secret: "E3rSwlnRu9KvtpXST3aiblNq"
+    key: ${RAZORPAY_API_KEY:}
+    secret: ${RAZORPAY_API_SECRET:}
+  webhook:
+    secret: ${RAZORPAY_WEBHOOK_SECRET:}
 
 stripe:
   api:
-    key: ""
-    secret: ""
+    key: ${STRIPE_API_KEY:}
+    secret: ${STRIPE_API_SECRET:}
+  webhook:
+    secret: ${STRIPE_WEBHOOK_SECRET:}
+
+internal:
+  service:
+    token: ${INTERNAL_SERVICE_TOKEN:}
+
+app:
+  frontend:
+    url: ${FRONTEND_URL:http://localhost:5173}
+  security:
+    strict-config: ${APP_SECURITY_STRICT:false}
+
+payment:
+  pending-expiration-minutes: ${PAYMENT_PENDING_EXPIRATION_MINUTES:15}
+  pending-cleanup-interval-ms: ${PAYMENT_PENDING_CLEANUP_INTERVAL_MS:60000}
+
 eureka:
   instance:
     prefer-ip-address: true
@@ -35,4 +54,14 @@ eureka:
     fetch-registry: true
     register-with-eureka: true
     service-url:
-      defaultZone: http://localhost:8070/eureka/
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8070/eureka/}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

@@ -1,34 +1,32 @@
 import { NotificationsActive } from '@mui/icons-material'
 import { Card } from '@mui/material'
-import React from 'react'
 import { useDispatch } from 'react-redux'
 import { markNotificationAsRead } from '../../Redux/Notifications/action'
 import { useNavigate } from 'react-router-dom'
 
-const NotificationCard = ({item}) => {
+const NotificationCard = ({ item, mode = 'customer' }) => {
   const navigate = useNavigate()
   const dispatch = useDispatch()
-  const handleReadNotification = () =>{
-    dispatch(markNotificationAsRead({jwt:localStorage.getItem('jwt'),
-      notificationId:item.id
+  const handleReadNotification = () => {
+    dispatch(markNotificationAsRead({
+      jwt: localStorage.getItem('jwt'),
+      notificationId: item.id
     }))
-    navigate('/bookings')
+    navigate(mode === 'salon' ? '/salon-dashboard/bookings' : '/bookings')
   }
   return (
     <Card
-    onClick={handleReadNotification}
-    sx={{bgcolor:item.isRead?"purple":"pink"}}
-    className={`cursor-pointer p-5 flex items-center gap-5`}
+      onClick={handleReadNotification}
+      sx={{ bgcolor: item.isRead ? "#f3e8ff" : "#fce7f3", color: "#1f2937" }}
+      className={`cursor-pointer p-5 flex items-center gap-5 border`}
     >
-        <NotificationsActive/>
-        <div>
-            <p>{item.description}</p>
-            <h1 className='space-x-3'>
-                {/* {[1,1,1,1].map((_, idx)=><span key={idx}>kxvx</span>)} */}
-                salon id : {item.salonId}
-            </h1>
-        </div>
-
+      <NotificationsActive color="primary" />
+      <div>
+        <p className="font-medium">{item.description}</p>
+        <p className="text-xs text-gray-500">
+          Booking #{item.bookingId || 'N/A'} • Salon #{item.salonId}
+        </p>
+      </div>
     </Card>
   )
 }

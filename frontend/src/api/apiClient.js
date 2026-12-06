@@ -77,7 +77,10 @@ export const authApi = {
       });
       return res;
     } catch (err) {
-      console.info("Gateway auth/login not reachable, falling back to local session:", err.message);
+      if (!import.meta.env.DEV) {
+        throw err;
+      }
+      console.info("Gateway auth/login not reachable, falling back to local dev session:", err.message);
       // Fallback demo user
       const isOwner = email.toLowerCase().includes("owner") || email.toLowerCase().includes("salon");
       const mockUser = {
@@ -106,7 +109,10 @@ export const authApi = {
       });
       return res;
     } catch (err) {
-      console.info("Gateway auth/signup not reachable, falling back:", err.message);
+      if (!import.meta.env.DEV) {
+        throw err;
+      }
+      console.info("Gateway auth/signup not reachable, falling back in dev:", err.message);
       const mockUser = {
         id: Date.now(),
         fullName: data.fullName || "User",

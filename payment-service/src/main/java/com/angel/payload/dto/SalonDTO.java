@@ -1,5 +1,6 @@
 package com.angel.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 import java.time.LocalTime;
@@ -10,6 +11,7 @@ public class SalonDTO {
     private String name;
     private List<String> images;
     private String address;
+    @JsonAlias({"phoneNumber", "phone", "phoneNo"})
     private String phoneNo;
     private String email;
     private String city;

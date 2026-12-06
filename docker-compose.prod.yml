@@ -1,0 +1,429 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: parlor-mysql
+    restart: unless-stopped
+    mem_limit: 768m
+    logging: *default-logging
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    command: --max-connections=300 --innodb-buffer-pool-size=256M
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+    networks:
+      - parlor-net
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: parlor-rabbitmq
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-parlor_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - parlor-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: parlor-keycloak
+    restart: unless-stopped
+    mem_limit: 768m
+    logging: *default-logging
+    command: start --http-enabled=true --hostname-strict=false --proxy-headers=xforwarded
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      KC_DB: mysql
+      KC_DB_URL: jdbc:mysql://mysql:3306/keycloakdb?allowPublicKeyRetrieval=true&useSSL=false
+      KC_DB_USERNAME: root
+      KC_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      JAVA_OPTS_APPEND: "-Xms128m -Xmx512m"
+    networks:
+      - parlor-net
+
+  eureka-server:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-eureka-server:${IMAGE_TAG:-latest}
+    build:
+      context: ./eureka-server
+    container_name: parlor-eureka-server
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    environment:
+      PORT: 8070
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx224m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8070/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    networks:
+      - parlor-net
+
+  user-service:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-user-service:${IMAGE_TAG:-latest}
+    build:
+      context: ./user-service
+    container_name: parlor-user-service
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5001
+      SPRING_PROFILES_ACTIVE: prod
+      APP_SECURITY_STRICT: "true"
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/userdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-master}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-salon-booking-client}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      KEYCLOAK_CLIENT_UUID: ${KEYCLOAK_CLIENT_UUID}
+      KEYCLOAK_SERVICE_USERNAME: ${KEYCLOAK_SERVICE_USERNAME:-admin}
+      KEYCLOAK_SERVICE_PASSWORD: ${KEYCLOAK_SERVICE_PASSWORD}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5001/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  salon-service:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-salon-service:${IMAGE_TAG:-latest}
+    build:
+      context: ./salon-service
+    container_name: parlor-salon-service
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5002
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/salondb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      USER_SERVICE_URL: http://user-service:5001
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5002/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  category-service:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-category-service:${IMAGE_TAG:-latest}
+    build:
+      context: ./category-service
+    container_name: parlor-category-service
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5003
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/categorydb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx224m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5003/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  service-offering:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-service-offering:${IMAGE_TAG:-latest}
+    build:
+      context: ./service-offering
+    container_name: parlor-service-offering
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5004
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/servicesdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx224m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5004/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  booking-service:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-booking-service:${IMAGE_TAG:-latest}
+    build:
+      context: ./booking-service
+    container_name: parlor-booking-service
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5005
+      APP_SECURITY_STRICT: "true"
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/bookingdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-parlor_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5005/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  payment-service:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-payment-service:${IMAGE_TAG:-latest}
+    build:
+      context: ./payment-service
+    container_name: parlor-payment-service
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5006
+      APP_SECURITY_STRICT: "true"
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/paymentdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-parlor_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      FRONTEND_URL: ${FRONTEND_URL}
+      RAZORPAY_API_KEY: ${RAZORPAY_API_KEY:-}
+      RAZORPAY_API_SECRET: ${RAZORPAY_API_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      STRIPE_API_KEY: ${STRIPE_API_KEY:-}
+      STRIPE_API_SECRET: ${STRIPE_API_SECRET:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5006/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  notifications:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-notifications:${IMAGE_TAG:-latest}
+    build:
+      context: ./notifications
+    container_name: parlor-notifications
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5007
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notificationdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-parlor_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx224m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5007/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  review:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-review:${IMAGE_TAG:-latest}
+    build:
+      context: ./review
+    container_name: parlor-review
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      PORT: 5008
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/reviewdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx224m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5008/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  gateway-server:
+    image: ${IMAGE_REGISTRY:-ghcr.io/chaitany3031/parlor}-gateway-server:${IMAGE_TAG:-latest}
+    build:
+      context: ./gateway-server
+    container_name: parlor-gateway-server
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *default-logging
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      PORT: 5000
+      SPRING_PROFILES_ACTIVE: prod
+      APP_SECURITY_STRICT: "true"
+      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:?CORS_ALLOWED_ORIGIN_PATTERNS must be set to explicit trusted frontend origin(s)}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-master}/protocol/openid-connect/certs
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8070/eureka/
+      JAVA_OPTS: "-XX:+UseSerialGC -Xms64m -Xmx256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5000/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks:
+      - parlor-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: parlor-caddy
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
+    depends_on:
+      gateway-server:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      KEYCLOAK_DOMAIN: ${KEYCLOAK_DOMAIN:-auth.localhost}
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - parlor-net
+
+volumes:
+  mysql_data:
+  rabbitmq_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  parlor-net:
+    driver: bridge

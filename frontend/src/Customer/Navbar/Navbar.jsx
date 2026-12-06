@@ -4,11 +4,13 @@ import React, { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { getUser, logout } from '../../Redux/Auth/action';
+import { fetchNotificationsByUser } from '../../Redux/Notifications/action';
 
 const Navbar = () => {
     const id = React.useId();
     const dispatch = useDispatch()
-    const {auth,notification} = useSelector(store=>store)
+    const auth = useSelector((state) => state.auth)
+    const notification = useSelector((state) => state.notification)
     const navigate = useNavigate()
     const buttonId = `${id}-button`;
     const menuId = `${id}-menu`;
@@ -21,9 +23,19 @@ const Navbar = () => {
         setAnchorEl(null);
     };
 
-    useEffect(()=>{
-        dispatch(getUser(localStorage.getItem('jwt')))
-    },[auth.jwt])
+    useEffect(() => {
+        const token = localStorage.getItem('jwt');
+        if (token && token !== 'null' && token !== 'undefined') {
+            dispatch(getUser(token));
+        }
+    }, [auth.jwt, dispatch])
+
+    useEffect(() => {
+        const token = localStorage.getItem('jwt');
+        if (auth.user?.id && token && token !== 'null' && token !== 'undefined') {
+            dispatch(fetchNotificationsByUser({ jwt: token, userId: auth.user.id }));
+        }
+    }, [auth.user?.id, dispatch])
 
 
     const handleLogout = () =>{
@@ -42,16 +54,14 @@ const Navbar = () => {
                 </div> */}
             </div>
             <div className="flex items-center gap-3 md:gap-6">
-                <Button variant='outlined'>Become a Partner</Button>
+                <Button onClick={()=>navigate('/become-partner')} variant='outlined'>Become a Partner</Button>
                 <IconButton onClick={()=>navigate('/notifications')}>
-                    <Badge badgeContent={notification.unreadcount} sx={{color:"black"}}
-                    //  badgeContent={21}
-                     >
+                    <Badge badgeContent={notification?.unreadCount || 0} sx={{color:"black"}}>
                         <NotificationsActive color='primary' />
                     </Badge>
                 </IconButton>
                 {auth.user?.id ?  <div className="flex gap-1 items-center">
-                    <h1 className='text-lg font-semibold'>kxvx</h1>
+                    <h1 className='text-lg font-semibold'>{auth.user?.fullName || 'User'}</h1>
                     <IconButton
                         id={buttonId}
                         aria-controls={open ? menuId : undefined}
@@ -60,7 +70,7 @@ const Navbar = () => {
                         onClick={handleClick}
                     >
                         <Avatar sx={{ bgcolor: "pink" }}>
-                            {auth.user?.fullName[0]}
+                            {auth.user?.fullName?.[0] || 'U'}
                         </Avatar>
                     </IconButton>
                     <Menu
@@ -80,7 +90,7 @@ const Navbar = () => {
                             navigate('/bookings')
                             handleClose()
                             }}>My account</MenuItem>
-                       {auth.user?.role==="SALON_OWNER" && <MenuItem onClick={()=>{navigate('/salon-dashboard'); handleClose()}}>Salon DashBoard</MenuItem>}
+                       {(auth.user?.role==="SALON_OWNER" || auth.user?.role==="ROLE_SALON_OWNER") && <MenuItem onClick={()=>{navigate('/salon-dashboard'); handleClose()}}>Salon DashBoard</MenuItem>}
                         <MenuItem onClick={handleLogout}>Logout</MenuItem>
                     </Menu>
                 </div>

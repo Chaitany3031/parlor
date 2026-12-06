@@ -7,7 +7,10 @@ import com.angel.modal.ServiceOffering;
 import com.angel.repository.ServiceOfferingRepository;
 import com.angel.service.ServiceOfferingService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +18,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
+@Primary
 @RequiredArgsConstructor
 public class ServiceOfferingServiceImpl implements ServiceOfferingService {
 
@@ -24,6 +28,9 @@ public class ServiceOfferingServiceImpl implements ServiceOfferingService {
     public ServiceOffering createService(SalonDTO salonDTO,
                                          ServiceDTO serviceDTO,
                                          CategoryDTO categoryDTO) {
+        if (serviceDTO.getPrice() < 0 || serviceDTO.getDuration() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Price must be >= 0 and duration > 0");
+        }
         ServiceOffering serviceOffering = new ServiceOffering();
         serviceOffering.setImage(serviceDTO.getImage());
         serviceOffering.setSalonId(salonDTO.getId());
@@ -38,37 +45,49 @@ public class ServiceOfferingServiceImpl implements ServiceOfferingService {
     @Override
     public ServiceOffering updateService(Long serviceId, ServiceOffering service) throws Exception {
         ServiceOffering serviceOffering = serviceOfferingRepository.findById(serviceId).orElse(null);
-        if(serviceOffering==null){
-            throw new Exception("service not exist with id "+serviceId);
+        if (serviceOffering == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not exist with id " + serviceId);
+        }
+        if (service.getPrice() < 0 || service.getDuration() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Price must be >= 0 and duration > 0");
         }
         serviceOffering.setImage(service.getImage());
         serviceOffering.setName(service.getName());
         serviceOffering.setDescription(service.getDescription());
         serviceOffering.setPrice(service.getPrice());
         serviceOffering.setDuration(service.getDuration());
+        if (service.getCategoryId() != null) {
+            serviceOffering.setCategoryId(service.getCategoryId());
+        }
         return serviceOfferingRepository.save(serviceOffering);
     }
 
     @Override
+    public Set<ServiceOffering> getAllServiceBySalonId(Long salonId, Long categoryId) {
+        return getAllServiceBySalon(salonId, categoryId);
+    }
+
     public Set<ServiceOffering> getAllServiceBySalon(Long salonId, Long categoryId) {
-        Set<ServiceOffering> services= serviceOfferingRepository.findBySalonId(salonId);
-        if(categoryId!=null){
-            services=services.stream().filter((service)->service.getCategoryId() != null && service.getCategoryId()==categoryId).collect(Collectors.toSet());
+        Set<ServiceOffering> services = serviceOfferingRepository.findBySalonId(salonId);
+        if (categoryId != null) {
+            services = services.stream()
+                    .filter(service -> service.getCategoryId() != null && service.getCategoryId().equals(categoryId))
+                    .collect(Collectors.toSet());
         }
         return services;
     }
 
     @Override
     public Set<ServiceOffering> getServicesByIds(Set<Long> ids) {
-    List<ServiceOffering> services = serviceOfferingRepository.findAllById(ids);
-    return new HashSet<>(services);
+        List<ServiceOffering> services = serviceOfferingRepository.findAllById(ids);
+        return new HashSet<>(services);
     }
 
     @Override
     public ServiceOffering getServiceById(Long id) throws Exception {
         ServiceOffering serviceOffering = serviceOfferingRepository.findById(id).orElse(null);
-        if(serviceOffering==null){
-            throw new Exception("service not exist with id "+id);
+        if (serviceOffering == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not exist with id " + id);
         }
         return serviceOffering;
     }

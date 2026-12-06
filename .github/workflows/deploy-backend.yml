@@ -1,0 +1,183 @@
+name: Backend Build & Auto-Deploy
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'eureka-server/**'
+      - 'gateway-server/**'
+      - 'user-service/**'
+      - 'salon-service/**'
+      - 'category-service/**'
+      - 'service-offering/**'
+      - 'booking-service/**'
+      - 'payment-service/**'
+      - 'notifications/**'
+      - 'review/**'
+      - 'docker/**'
+      - 'docker-compose.prod.yml'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+    inputs:
+      build_all:
+        description: 'Rebuild and deploy all 10 backend services'
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.set-matrix.outputs.services }}
+      has_changes: ${{ steps.set-matrix.outputs.has_changes }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect changed microservices
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            eureka-server:
+              - 'eureka-server/**'
+            gateway-server:
+              - 'gateway-server/**'
+            user-service:
+              - 'user-service/**'
+            salon-service:
+              - 'salon-service/**'
+            category-service:
+              - 'category-service/**'
+            service-offering:
+              - 'service-offering/**'
+            booking-service:
+              - 'booking-service/**'
+            payment-service:
+              - 'payment-service/**'
+            notifications:
+              - 'notifications/**'
+            review:
+              - 'review/**'
+            infra:
+              - 'docker-compose.prod.yml'
+              - 'docker/**'
+
+      - name: Compute build matrix
+        id: set-matrix
+        shell: bash
+        run: |
+          ALL_SERVICES='["eureka-server","gateway-server","user-service","salon-service","category-service","service-offering","booking-service","payment-service","notifications","review"]'
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.build_all }}" = "true" ]; then
+            echo "services=$ALL_SERVICES" >> $GITHUB_OUTPUT
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          if [ "${{ steps.filter.outputs.infra }}" = "true" ] && [ "${{ steps.filter.outputs.changes }}" = "[]" ]; then
+            echo "services=[]" >> $GITHUB_OUTPUT
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          SELECTED="["
+          FIRST=true
+          for svc in eureka-server gateway-server user-service salon-service category-service service-offering booking-service payment-service notifications review; do
+            changed=$(jq -r --arg s "$svc" 'index($s) != null' <<< '${{ steps.filter.outputs.changes }}')
+            if [ "$changed" = "true" ]; then
+              if [ "$FIRST" = true ]; then FIRST=false; else SELECTED="$SELECTED,"; fi
+              SELECTED="$SELECTED\"$svc\""
+            fi
+          done
+          SELECTED="$SELECTED]"
+
+          echo "services=$SELECTED" >> $GITHUB_OUTPUT
+          if [ "$SELECTED" = "[]" ]; then
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+          else
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+          fi
+
+  build-and-push:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        service: ${{ fromJson(needs.detect-changes.outputs.services) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU (for ARM64 Oracle Cloud builds)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.service }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          push: true
+          platforms: linux/arm64,linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/parlor-${{ matrix.service }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy-to-oci:
+    needs: [detect-changes, build-and-push]
+    if: always() && (needs.detect-changes.outputs.has_changes == 'true' || needs.detect-changes.outputs.infra == 'true') && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped') && needs.detect-changes.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check if OCI SSH secrets are configured
+        id: check-secrets
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          if [ -z "$OCI_HOST" ] || [ -z "$OCI_USER" ] || [ -z "$OCI_SSH_KEY" ]; then
+            echo "configured=false" >> $GITHUB_OUTPUT
+            echo "OCI_HOST / OCI_USER / OCI_SSH_KEY secrets are not set yet. Skipping remote VM deploy."
+          else
+            echo "configured=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Deploy updated services to Oracle Cloud VM
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.OCI_HOST }}
+          username: ${{ secrets.OCI_USER }}
+          key: ${{ secrets.OCI_SSH_KEY }}
+          port: ${{ secrets.OCI_PORT || '22' }}
+          script: |
+            set -e
+            cd /opt/parlor
+            git fetch origin
+            git reset --hard origin/${{ github.ref_name }}
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            chmod +x scripts/verify-deploy.sh
+            ./scripts/verify-deploy.sh /opt/parlor
+            docker image prune -f
+            docker compose -f docker-compose.prod.yml ps

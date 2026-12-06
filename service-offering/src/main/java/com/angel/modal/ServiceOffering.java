@@ -11,7 +11,7 @@ public class ServiceOffering {
     private Long id;
     @Column(nullable = false)
     private String name;
-    @Column(nullable = false)
+    @Column(nullable = false, length = 1000)
     private String description;
     @Column(nullable = false)
     private int price;
@@ -21,5 +21,6 @@ public class ServiceOffering {
     private Long salonId;
     @Column(nullable = false)
     private Long categoryId;
+    @Column(length = 1000)
     private String image;
 }

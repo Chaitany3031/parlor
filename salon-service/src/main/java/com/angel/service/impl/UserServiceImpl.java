@@ -51,34 +51,7 @@ public class UserServiceImpl implements UserService {
                 return response.getBody();
             }
         } catch (Exception e) {
-            System.err.println("Notice: Calling user-service directly failed (" + e.getMessage() + "), falling back to JWT claims parser");
-        }
-
-        // 2. Fallback: Parse claims directly from JWT token payload
-        try {
-            String token = authHeader.substring(7).trim();
-            String[] parts = token.split("\\.");
-            if (parts.length >= 2) {
-                byte[] decodedBytes = Base64.getUrlDecoder().decode(parts[1]);
-                String payloadJson = new String(decodedBytes, StandardCharsets.UTF_8);
-                JsonNode root = objectMapper.readTree(payloadJson);
-
-                UserDTO userDTO = new UserDTO();
-                if (root.has("email")) {
-                    userDTO.setEmail(root.get("email").asText());
-                }
-                if (root.has("name")) {
-                    userDTO.setFullName(root.get("name").asText());
-                } else if (root.has("preferred_username")) {
-                    userDTO.setFullName(root.get("preferred_username").asText());
-                }
-                if (root.has("preferred_username")) {
-                    userDTO.setUsername(root.get("preferred_username").asText());
-                }
-                return userDTO;
-            }
-        } catch (Exception ex) {
-            System.err.println("Could not parse JWT token claims: " + ex.getMessage());
+            return null;
         }
 
         return null;

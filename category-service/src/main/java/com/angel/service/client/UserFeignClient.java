@@ -9,8 +9,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 @FeignClient("USER-SERVICE")
 public interface UserFeignClient {
-    @GetMapping("/api/user/{userId}")
-    public ResponseEntity<UserDTO> getUserById(@PathVariable("userId") Long id) throws Exception;
+    @GetMapping("/api/user/internal/{userId}")
+    public ResponseEntity<UserDTO> getUserById(
+            @PathVariable("userId") Long id,
+            @RequestHeader("X-Internal-Token") String internalToken) throws Exception;
 
     @GetMapping("/api/users/profile")
     public ResponseEntity<UserDTO> getUserProfile(@RequestHeader("Authorization") String jwt) throws Exception;
