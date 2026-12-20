@@ -1,0 +1,713 @@
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ShieldCheck,
+  LogOut,
+  Building2,
+  CheckCircle2,
+  Clock,
+  ShieldBan,
+  Trash2,
+  IndianRupee,
+  Search,
+  RefreshCw,
+  Plus,
+  X,
+  Save,
+  UserPlus,
+  Sparkles,
+} from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+} from 'recharts';
+import {
+  AdminSalonStat,
+  PaymentRequest,
+  PlatformAdmin,
+  PlatformSettings,
+  Salon,
+  SalonStatus,
+} from '../../types';
+import { SAAS_PLANS } from '../../lib/config';
+import { formatDateDDMMYYYY, formatINR } from '../../lib/format';
+import { supabase } from '../../lib/supabase';
+import { AnimatedCounter } from '../AnimatedCounter';
+import { ConfirmModal } from '../ConfirmModal';
+
+interface SuperAdminPanelProps {
+  userEmail: string;
+  onSignOut: () => void;
+  onToast: (type: 'success' | 'error' | 'info', message: string) => void;
+}
+
+export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPanelProps) {
+  const [salons, setSalons] = useState<Salon[]>([]);
+  const [stats, setStats] = useState<AdminSalonStat[]>([]);
+  const [requests, setRequests] = useState<PaymentRequest[]>([]);
+  const [settings, setSettings] = useState<PlatformSettings | null>(null);
+  const [admins, setAdmins] = useState<PlatformAdmin[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | SalonStatus>('all');
+
+  // Suspend modal
+  const [suspendTarget, setSuspendTarget] = useState<Salon | null>(null);
+  const [suspendReason, setSuspendReason] = useState('');
+
+  // Permanent delete modal (typed confirmation)
+  const [deleteTarget, setDeleteTarget] = useState<Salon | null>(null);
+
+  // Settings form
+  const [link499, setLink499] = useState('');
+  const [link999, setLink999] = useState('');
+  const [supportPhone, setSupportPhone] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Add admin email
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminNote, setNewAdminNote] = useState('');
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [salonsRes, statsRes, reqRes, setRes, adminRes] = await Promise.all([
+        supabase.from('salons').select('*').order('created_at', { ascending: false }),
+        supabase.rpc('admin_get_salon_stats'),
+        supabase.from('salon_payment_requests').select('*').order('created_at', { ascending: false }),
+        supabase.from('salon_platform_settings').select('*').eq('id', 1).maybeSingle(),
+        supabase.from('salon_platform_admins').select('*').order('created_at', { ascending: true }),
+      ]);
+
+      if (salonsRes.error) throw salonsRes.error;
+      setSalons((salonsRes.data as Salon[]) || []);
+      setStats((statsRes.data as AdminSalonStat[]) || []);
+      setRequests((reqRes.data as PaymentRequest[]) || []);
+      setAdmins((adminRes.data as PlatformAdmin[]) || []);
+
+      if (setRes.data) {
+        const s = setRes.data as PlatformSettings;
+        setSettings(s);
+        setLink499(s.razorpay_link_499 || '');
+        setLink999(s.razorpay_link_999 || '');
+        setSupportPhone(s.support_phone || '');
+        setSupportEmail(s.support_email || '');
+      }
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Failed to load admin data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const statMap = useMemo(() => new Map(stats.map((st) => [st.salon_id, st])), [stats]);
+  const salonMap = useMemo(() => new Map(salons.map((s) => [s.id, s])), [salons]);
+
+  const activeSalons = salons.filter((s) => s.status === 'active');
+  const trialSalons = salons.filter((s) => s.status === 'trial');
+  const expiredSalons = salons.filter((s) => s.status === 'expired');
+  const suspendedSalons = salons.filter((s) => s.status === 'suspended');
+
+  const mrr = activeSalons.reduce((sum, s) => sum + SAAS_PLANS[s.plan].price, 0);
+  const pendingRequests = requests.filter((r) => r.status === 'pending');
+
+  const filteredSalons = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return salons.filter((s) => {
+      if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        s.salon_name.toLowerCase().includes(q) ||
+        s.owner_name.toLowerCase().includes(q) ||
+        s.city.toLowerCase().includes(q) ||
+        s.salon_code.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q)
+      );
+    });
+  }, [salons, search, statusFilter]);
+
+  const statusChart = [
+    { name: 'Active', count: activeSalons.length },
+    { name: 'Trial', count: trialSalons.length },
+    { name: 'Expired', count: expiredSalons.length },
+    { name: 'Suspended', count: suspendedSalons.length },
+  ];
+
+  async function handleActivate(salon: Salon) {
+    setBusyId(salon.id);
+    try {
+      const { error } = await supabase.rpc('activate_salon_plan', { p_salon_id: salon.id, p_days: 30 });
+      if (error) throw error;
+      onToast('success', `${salon.salon_name} activated for 30 days!`);
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Activation failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleExtendTrial(salon: Salon) {
+    setBusyId(salon.id);
+    try {
+      const { error } = await supabase.rpc('extend_salon_trial', { p_salon_id: salon.id, p_days: 7 });
+      if (error) throw error;
+      onToast('success', `${salon.salon_name} trial extended by +7 days.`);
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Trial extension failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleConfirmSuspend() {
+    if (!suspendTarget) return;
+    setBusyId(suspendTarget.id);
+    try {
+      const { error } = await supabase.rpc('set_salon_suspension', {
+        p_salon_id: suspendTarget.id,
+        p_suspended: true,
+        p_reason: suspendReason.trim() || 'Suspended by administrator',
+      });
+      if (error) throw error;
+      onToast('success', `${suspendTarget.salon_name} suspended (lockout screen enabled).`);
+      setSuspendTarget(null);
+      setSuspendReason('');
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Suspension failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUnsuspend(salon: Salon) {
+    setBusyId(salon.id);
+    try {
+      const { error } = await supabase.rpc('set_salon_suspension', {
+        p_salon_id: salon.id,
+        p_suspended: false,
+        p_reason: null,
+      });
+      if (error) throw error;
+      onToast('success', `${salon.salon_name} unsuspended!`);
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Unsuspend failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handlePermanentDelete() {
+    if (!deleteTarget) return;
+    setBusyId(deleteTarget.id);
+    try {
+      const { error } = await supabase.rpc('delete_salon_permanently', { p_salon_id: deleteTarget.id });
+      if (error) throw error;
+      onToast('success', `${deleteTarget.salon_name} and all its records permanently deleted.`);
+      setDeleteTarget(null);
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Permanent delete failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleApproveRequest(req: PaymentRequest) {
+    setBusyId(req.id);
+    try {
+      const { error } = await supabase.rpc('approve_payment_request', { p_request_id: req.id });
+      if (error) throw error;
+      onToast('success', 'Payment approved & salon activated for 30 days!');
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Approval failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRejectRequest(req: PaymentRequest) {
+    setBusyId(req.id);
+    try {
+      const { error } = await supabase
+        .from('salon_payment_requests')
+        .update({ status: 'rejected' })
+        .eq('id', req.id);
+      if (error) throw error;
+      onToast('info', 'Payment request rejected.');
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Reject failed.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleSaveSettings(e: FormEvent) {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const { error } = await supabase.from('salon_platform_settings').upsert({
+        id: 1,
+        platform_name: settings?.platform_name || 'ParlourDesk',
+        razorpay_link_499: link499.trim(),
+        razorpay_link_999: link999.trim(),
+        support_phone: supportPhone.trim(),
+        support_email: supportEmail.trim(),
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      onToast('success', 'Platform payment links & support settings saved!');
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Save failed.');
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleAddAdmin(e: FormEvent) {
+    e.preventDefault();
+    const em = newAdminEmail.trim().toLowerCase();
+    if (!em.includes('@')) return;
+    const { error } = await supabase.from('salon_platform_admins').insert({
+      email: em,
+      note: newAdminNote.trim() || 'Admin',
+    });
+    if (error) {
+      onToast('error', error.message);
+      return;
+    }
+    setNewAdminEmail('');
+    setNewAdminNote('');
+    onToast('success', `${em} granted Super Admin access!`);
+    await loadAll();
+  }
+
+  async function handleRemoveAdmin(email: string) {
+    if (email.toLowerCase() === userEmail.toLowerCase()) {
+      onToast('error', 'You cannot remove your own currently signed-in admin email.');
+      return;
+    }
+    const { error } = await supabase.from('salon_platform_admins').delete().eq('email', email);
+    if (error) {
+      onToast('error', error.message);
+      return;
+    }
+    onToast('success', `${email} removed.`);
+    await loadAll();
+  }
+
+  return (
+    <div className="hero-mesh min-h-screen px-4 pb-16 pt-5 text-white sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-6 animate-fade-up">
+        {/* Header */}
+        <header className="glass-card-strong flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-2xl font-bold text-white">ParlourDesk Super Admin</h1>
+                <span className="rounded-full bg-[#E8C67D]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#E8C67D]">
+                  SaaS Owner
+                </span>
+              </div>
+              <p className="text-xs text-white/55">Signed in as {userEmail}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => void loadAll()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-white hover:bg-white/10"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+            <button
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Sign Out
+            </button>
+          </div>
+        </header>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          {[
+            { label: 'Total Salons', val: salons.length, icon: Building2, color: 'text-white' },
+            { label: 'Active Subs', val: activeSalons.length, icon: CheckCircle2, color: 'text-emerald-300' },
+            { label: 'Trial Salons', val: trialSalons.length, icon: Clock, color: 'text-amber-300' },
+            { label: 'Expired / Susp.', val: expiredSalons.length + suspendedSalons.length, icon: ShieldBan, color: 'text-rose-400' },
+            { label: 'Monthly MRR', val: mrr, prefix: '₹', icon: IndianRupee, color: 'text-[#E8C67D]' },
+          ].map((kpi) => {
+            const Icon = kpi.icon;
+            return (
+              <div key={kpi.label} className="glass-card rounded-2xl p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-white/55">{kpi.label}</span>
+                  <Icon className={`h-4 w-4 ${kpi.color}`} />
+                </div>
+                <p className={`mt-2 text-2xl font-extrabold ${kpi.color}`}>
+                  <AnimatedCounter value={kpi.val} prefix={kpi.prefix} formatINR />
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Chart + Pending Payment Requests */}
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="glass-card rounded-3xl p-5">
+            <h2 className="text-sm font-bold text-white">Salons by Status</h2>
+            <div className="mt-4 h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusChart}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <XAxis dataKey="name" stroke="rgba(255,255,255,0.45)" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} stroke="rgba(255,255,255,0.45)" fontSize={11} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: '#1B151E', border: '1px solid rgba(242,167,195,0.25)', borderRadius: '12px', color: '#fff' }}
+                  />
+                  <Bar dataKey="count" fill="#F2A7C3" radius={[8, 8, 0, 0]} maxBarSize={42} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-3xl p-5 lg:col-span-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-white">Payment Requests ({pendingRequests.length} pending)</h2>
+            </div>
+            {requests.length === 0 ? (
+              <p className="py-10 text-center text-xs text-white/45">No payment requests submitted yet.</p>
+            ) : (
+              <div className="mt-3 max-h-56 space-y-2.5 overflow-y-auto pr-1">
+                {requests.map((r) => {
+                  const s = salonMap.get(r.salon_id);
+                  return (
+                    <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/35 px-4 py-3 text-xs">
+                      <div>
+                        <p className="font-bold text-white">
+                          {s?.salon_name || 'Salon'} ({s?.salon_code || '—'}) ·{' '}
+                          <span className="text-[#E8C67D] uppercase">{r.plan} {formatINR(r.amount)}</span>
+                        </p>
+                        <p className="text-[11px] text-white/50">
+                          {r.reference_note || 'No reference'} · {formatDateDDMMYYYY(r.created_at)}
+                        </p>
+                      </div>
+                      {r.status === 'pending' ? (
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleApproveRequest(r)}
+                            disabled={busyId === r.id}
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-500"
+                          >
+                            Approve (+30d)
+                          </button>
+                          <button
+                            onClick={() => handleRejectRequest(r)}
+                            disabled={busyId === r.id}
+                            className="rounded-lg border border-rose-400/35 px-3 py-1.5 font-bold text-rose-300 hover:bg-rose-500/15"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                            r.status === 'approved' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
+                          }`}
+                        >
+                          {r.status}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* All Salons Table */}
+        <div className="glass-card rounded-3xl p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-base font-bold text-white">All Registered Salons ({filteredSalons.length})</h2>
+            <div className="flex flex-wrap gap-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+                <input
+                  className="input-dark py-2 pl-9 text-xs sm:w-56"
+                  placeholder="Search salon, owner, city..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              {(['all', 'active', 'trial', 'expired', 'suspended'] as const).map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`rounded-xl px-3 py-2 text-[11px] font-bold capitalize transition ${
+                    statusFilter === st ? 'bg-[#F2A7C3] text-[#0B090C]' : 'bg-white/[0.05] text-white/65'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredSalons.length === 0 ? (
+            <p className="py-10 text-center text-xs text-white/45">No salons found.</p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-white/45">
+                    <th className="py-3 pr-3">Salon</th>
+                    <th className="py-3 pr-3">Owner / City</th>
+                    <th className="py-3 pr-3">Plan / Status</th>
+                    <th className="py-3 pr-3">Clients / Income</th>
+                    <th className="py-3 pr-3">Joined / Ends</th>
+                    <th className="py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/6">
+                  {filteredSalons.map((s) => {
+                    const st = statMap.get(s.id);
+                    const endDate = s.status === 'active' ? s.plan_ends_at : s.trial_ends_at;
+                    return (
+                      <tr key={s.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3.5 pr-3">
+                          <p className="font-bold text-white">{s.salon_name}</p>
+                          <p className="font-mono text-[10px] text-[#E8C67D]">{s.salon_code}</p>
+                        </td>
+                        <td className="py-3.5 pr-3">
+                          <p className="text-white/85">{s.owner_name}</p>
+                          <p className="text-[11px] text-white/50">{s.city} · +91 {s.phone}</p>
+                        </td>
+                        <td className="py-3.5 pr-3">
+                          <span className="mr-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white/80">
+                            {s.plan}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              s.status === 'active'
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : s.status === 'trial'
+                                  ? 'bg-amber-500/15 text-amber-300'
+                                  : 'bg-rose-500/15 text-rose-300'
+                            }`}
+                          >
+                            {s.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 pr-3">
+                          <p className="font-bold text-white">{st?.client_count ?? 0} clients</p>
+                          <p className="text-[11px] text-emerald-300">{formatINR(st?.month_income ?? 0)} / mo</p>
+                        </td>
+                        <td className="py-3.5 pr-3 text-white/65">
+                          <p>Joined {formatDateDDMMYYYY(s.created_at)}</p>
+                          <p className="text-[11px] text-white/45">Ends {formatDateDDMMYYYY(endDate)}</p>
+                        </td>
+                        <td className="py-3.5 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <button
+                              onClick={() => handleActivate(s)}
+                              disabled={busyId === s.id}
+                              className="rounded-lg bg-emerald-600/85 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                            >
+                              +30d
+                            </button>
+                            <button
+                              onClick={() => handleExtendTrial(s)}
+                              disabled={busyId === s.id}
+                              className="rounded-lg bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
+                            >
+                              +7d Trial
+                            </button>
+                            {s.status === 'suspended' ? (
+                              <button
+                                onClick={() => handleUnsuspend(s)}
+                                disabled={busyId === s.id}
+                                className="rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-500/30"
+                              >
+                                Unsuspend
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  setSuspendTarget(s);
+                                  setSuspendReason(s.suspended_reason || '');
+                                }}
+                                className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25"
+                              >
+                                Suspend
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setDeleteTarget(s)}
+                              className="rounded-lg border border-rose-500/35 bg-rose-950/60 p-1.5 text-rose-300 hover:bg-rose-600 hover:text-white transition"
+                              title="Permanently Delete Salon"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Platform Settings + Admin Access Emails */}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <form onSubmit={handleSaveSettings} className="glass-card rounded-3xl p-5 space-y-3.5">
+            <h2 className="flex items-center gap-2 text-base font-bold text-white">
+              <Sparkles className="h-4 w-4 text-[#E8C67D]" /> Razorpay Links &amp; Support
+            </h2>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-white/65">Razorpay Payment Link — Basic ₹499</label>
+              <input className="input-dark text-xs" placeholder="https://rzp.io/..." value={link499} onChange={(e) => setLink499(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-white/65">Razorpay Payment Link — Pro ₹999</label>
+              <input className="input-dark text-xs" placeholder="https://rzp.io/..." value={link999} onChange={(e) => setLink999(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-white/65">Support WhatsApp</label>
+                <input className="input-dark text-xs" value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-white/65">Support Email</label>
+                <input className="input-dark text-xs" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} />
+              </div>
+            </div>
+            <button type="submit" disabled={savingSettings} className="btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs">
+              <Save className="h-4 w-4" /> {savingSettings ? 'Saving...' : 'Save Platform Settings'}
+            </button>
+          </form>
+
+          <div className="glass-card rounded-3xl p-5 space-y-4">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                <UserPlus className="h-4 w-4 text-[#F2A7C3]" /> Super Admin Access Emails
+              </h2>
+              <p className="mt-1 text-xs text-white/55">
+                Any email listed here automatically opens this Admin Panel when signing in.
+              </p>
+            </div>
+            <form onSubmit={handleAddAdmin} className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="email"
+                className="input-dark text-xs flex-1"
+                placeholder="founder@yourdomain.com"
+                value={newAdminEmail}
+                onChange={(e) => setNewAdminEmail(e.target.value)}
+                required
+              />
+              <input
+                className="input-dark text-xs sm:w-32"
+                placeholder="Role note"
+                value={newAdminNote}
+                onChange={(e) => setNewAdminNote(e.target.value)}
+              />
+              <button type="submit" className="btn-primary inline-flex items-center justify-center gap-1 rounded-xl px-4 py-2 text-xs shrink-0">
+                <Plus className="h-3.5 w-3.5" /> Add
+              </button>
+            </form>
+            <div className="space-y-2">
+              {admins.map((a) => (
+                <div key={a.email} className="flex items-center justify-between rounded-xl bg-black/35 px-3.5 py-2 text-xs">
+                  <div>
+                    <p className="font-mono font-semibold text-white">{a.email}</p>
+                    <p className="text-[10px] text-white/45">{a.note}</p>
+                  </div>
+                  {a.email.toLowerCase() !== userEmail.toLowerCase() && (
+                    <button
+                      onClick={() => handleRemoveAdmin(a.email)}
+                      className="rounded-lg p-1 text-white/45 hover:text-rose-300"
+                      title="Remove admin"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Suspend Lockout Modal */}
+      {suspendTarget && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="glass-card-strong animate-fade-up w-full max-w-md rounded-3xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Suspend {suspendTarget.salon_name}?</h3>
+              <button onClick={() => setSuspendTarget(null)} className="rounded-lg p-1 text-white/50 hover:bg-white/10">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-white/65">
+              This immediately replaces the salon owner’s dashboard with a full-screen <strong>Account Suspended</strong>{' '}
+              lockout screen (and pauses their Client App portal). Their data stays safe.
+            </p>
+            <textarea
+              className="input-dark mt-4 min-h-[84px]"
+              placeholder="Optional reason shown to the owner (e.g. Subscription payment overdue)"
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+            />
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button onClick={() => setSuspendTarget(null)} className="rounded-xl border border-white/15 px-4 py-2 text-xs font-bold text-white/75">
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmSuspend}
+                disabled={busyId === suspendTarget.id}
+                className="rounded-xl bg-rose-600 px-5 py-2 text-xs font-bold text-white hover:bg-rose-500"
+              >
+                {busyId === suspendTarget.id ? 'Suspending...' : 'Suspend & Lock Out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Delete Salon Modal */}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Permanently Delete Salon?"
+        description={`This will irreversibly delete "${deleteTarget?.salon_name}" along with ALL its clients, stylists, services, appointments, payments, visits, and payment requests.`}
+        confirmLabel="Delete Forever"
+        danger
+        requireTypedText={deleteTarget?.salon_code}
+        loading={Boolean(deleteTarget && busyId === deleteTarget.id)}
+        onConfirm={handlePermanentDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}
