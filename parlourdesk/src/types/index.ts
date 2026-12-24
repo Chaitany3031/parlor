@@ -162,6 +162,7 @@ export interface PlatformSettings {
   razorpay_link_499: string;
   razorpay_link_999: string;
   feature_salon_payments?: boolean;
+  site_cms?: Record<string, unknown> | null;
   updated_at?: string;
 }
 

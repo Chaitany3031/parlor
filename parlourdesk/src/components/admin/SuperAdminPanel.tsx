@@ -18,6 +18,7 @@ import {
   QrCode,
   Gift,
   FlaskConical,
+  LayoutTemplate,
 } from 'lucide-react';
 import {
   BarChart,
@@ -41,14 +42,19 @@ import { formatDateDDMMYYYY, formatINR } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { ConfirmModal } from '../ConfirmModal';
+import { SiteCmsEditor } from './SiteCmsEditor';
+import { SiteCms } from '../../types/cms';
+import { mergeSiteCms } from '../../lib/defaultCms';
 
 interface SuperAdminPanelProps {
   userEmail: string;
   onSignOut: () => void;
+  onCmsUpdated: (cms: SiteCms) => void;
   onToast: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPanelProps) {
+export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }: SuperAdminPanelProps) {
+  const [adminView, setAdminView] = useState<'salons' | 'cms'>('salons');
   const [salons, setSalons] = useState<Salon[]>([]);
   const [stats, setStats] = useState<AdminSalonStat[]>([]);
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
@@ -423,6 +429,41 @@ export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPan
           </div>
         </header>
 
+        {/* Admin View Switcher */}
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setAdminView('salons')}
+            className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold transition ${
+              adminView === 'salons'
+                ? 'bg-gradient-to-r from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]'
+                : 'glass-card text-white/75 hover:text-white'
+            }`}
+          >
+            <Building2 className="h-4 w-4" /> Salons &amp; Billing
+          </button>
+          <button
+            onClick={() => setAdminView('cms')}
+            className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold transition ${
+              adminView === 'cms'
+                ? 'bg-gradient-to-r from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]'
+                : 'glass-card text-white/75 hover:text-white'
+            }`}
+          >
+            <LayoutTemplate className="h-4 w-4" /> Website CMS (Logo, Favicon, Gallery &amp; Reviews)
+          </button>
+        </div>
+
+        {adminView === 'cms' ? (
+          <SiteCmsEditor
+            initialCms={mergeSiteCms(settings?.site_cms as Partial<SiteCms> | null)}
+            onCmsSaved={(cms) => {
+              onCmsUpdated(cms);
+              void loadAll();
+            }}
+            onToast={onToast}
+          />
+        ) : (
+        <>
         {/* KPI Cards */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
           {[
@@ -812,6 +853,8 @@ export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPan
             </div>
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* Suspend Lockout Modal */}

@@ -1502,5 +1502,33 @@ grant execute on function public.set_salon_subscription_required(uuid, boolean) 
 grant execute on function public.set_salon_payment_feature(uuid, boolean) to authenticated;
 grant execute on function public.set_global_payment_feature(boolean) to authenticated;
 
+-- ----------------------------------------------------------------------------
+-- 10. Super Admin Website CMS (brand logo, favicon, hero, gallery, Instagram,
+--     real Google/Justdial reviews, SaaS pricing copy, section visibility)
+-- ----------------------------------------------------------------------------
+alter table public.salon_platform_settings
+  add column if not exists site_cms jsonb not null default '{}'::jsonb;
+
+create or replace function public.update_site_cms(p_cms jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_salon_super_admin() then
+    raise exception 'Unauthorized: Super Admin access required.';
+  end if;
+
+  update public.salon_platform_settings
+  set
+    site_cms = coalesce(p_cms, '{}'::jsonb),
+    updated_at = now()
+  where id = 1;
+end;
+$$;
+
+grant execute on function public.update_site_cms(jsonb) to authenticated;
+
 -- Done! Reload schema cache so PostgREST sees new tables & RPCs right away.
 notify pgrst, 'reload schema';

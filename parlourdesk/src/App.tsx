@@ -19,6 +19,9 @@ import {
   SaasPlan,
 } from './types';
 import { isMissingTableError, supabase } from './lib/supabase';
+import { SiteCms } from './types/cms';
+import { DEFAULT_SITE_CMS, mergeSiteCms } from './lib/defaultCms';
+import { applySiteMeta } from './lib/applySiteMeta';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { ToastContainer, ToastItem, ToastType } from './components/Toast';
 import { DatabaseSetupScreen } from './components/DatabaseSetupScreen';
@@ -88,6 +91,7 @@ export function App() {
   const [reviews, setReviews] = useState<SalonReview[]>([]);
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings | null>(null);
+  const [siteCms, setSiteCms] = useState<SiteCms>(DEFAULT_SITE_CMS);
 
   // Client portal state
   const [portalData, setPortalData] = useState<ClientPortalData | null>(null);
@@ -263,11 +267,22 @@ export function App() {
     setCheckingDb(true);
     setSetupError(undefined);
     try {
-      const { error } = await supabase.from('salon_platform_settings').select('id').limit(1);
+      const { data: settingsRow, error } = await supabase
+        .from('salon_platform_settings')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle();
       if (error && isMissingTableError(error)) {
         setSetupError(error.message);
         setRoute('setup');
         return;
+      }
+      if (settingsRow) {
+        const s = settingsRow as PlatformSettings;
+        setPlatformSettings(s);
+        const merged = mergeSiteCms(s.site_cms as Partial<SiteCms> | null);
+        setSiteCms(merged);
+        applySiteMeta(merged);
       }
       await resolveAuthenticatedUser();
     } catch (err) {
@@ -377,6 +392,7 @@ export function App() {
 
       {route === 'landing' && (
         <LandingPage
+          cms={siteCms}
           onStartTrial={(plan = 'pro') => goAuth('signup', plan)}
           onLogin={(mode = 'owner') => goAuth(mode === 'client' ? 'client' : 'login')}
           onExplore={goExplore}
@@ -431,6 +447,10 @@ export function App() {
         <SuperAdminPanel
           userEmail={userEmail}
           onSignOut={() => void handleSignOut()}
+          onCmsUpdated={(updated) => {
+            setSiteCms(updated);
+            applySiteMeta(updated);
+          }}
           onToast={onToast}
         />
       )}
