@@ -19,6 +19,7 @@ import {
   formatINR,
   getInitials,
 } from '../lib/format';
+import { SalonPaymentCard } from './SalonPaymentCard';
 
 export function ClientPortal({
   data,
@@ -157,6 +158,19 @@ export function ClientPortal({
             {isExpired ? 'Renew Package on WhatsApp' : 'Book / Renew on WhatsApp'}
           </a>
         </div>
+
+        {/* Optional Direct UPI / QR Payment Card (only shown when enabled by Admin + Salon Owner) */}
+        {salon.payment_info && (
+          <SalonPaymentCard
+            salonName={salon.salon_name}
+            salonPhone={salon.phone}
+            paymentInfo={salon.payment_info}
+            amount={Number(client.fee || 0)}
+            label={`${client.plan} Membership`}
+            customerName={client.name}
+            customerPhone={client.phone}
+          />
+        )}
 
         {/* Today's Care Ritual */}
         {todayStep && carePkg && (

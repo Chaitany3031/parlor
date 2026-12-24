@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
-import { Upload, Loader2, Database, Trash2, Save, Download } from 'lucide-react';
-import { Salon, ServicePackage } from '../../types';
+import { Upload, Loader2, Database, Trash2, Save, Download, QrCode, Lock, X } from 'lucide-react';
+import { PlatformSettings, Salon, ServicePackage } from '../../types';
 import { DEFAULT_PLAN_PRICES } from '../../lib/config';
 import { DEMO_STYLISTS, buildDemoClients } from '../../lib/seedData';
 import { generateReceiptNo, todayISO, addDaysISO } from '../../lib/format';
@@ -8,6 +8,7 @@ import { supabase, uploadMediaFile } from '../../lib/supabase';
 
 interface SettingsViewProps {
   salon: Salon;
+  platformSettings: PlatformSettings | null;
   packages: ServicePackage[];
   onRefresh: () => Promise<void>;
   onToast: (type: 'success' | 'error' | 'info', message: string) => void;
@@ -17,6 +18,7 @@ interface SettingsViewProps {
 
 export function SettingsView({
   salon,
+  platformSettings,
   packages,
   onRefresh,
   onToast,
@@ -36,9 +38,32 @@ export function SettingsView({
     ...(salon.plan_prices || {}),
   });
 
+  // Optional Direct Customer Payment (UPI / QR Scanner) — gated by global & admin per-salon flag
+  const globalPayEnabled = platformSettings?.feature_salon_payments !== false;
+  const adminPayAllowed = Boolean(salon.payment_feature_enabled);
+  const [payEnabled, setPayEnabled] = useState(Boolean(salon.payment_method_enabled));
+  const [upiId, setUpiId] = useState(salon.upi_id || '');
+  const [payQrUrl, setPayQrUrl] = useState(salon.payment_qr_url || '');
+  const [payNote, setPayNote] = useState(salon.payment_note || '');
+  const [uploadingQr, setUploadingQr] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+
+  async function handleQrUpload(file: File | undefined) {
+    if (!file) return;
+    setUploadingQr(true);
+    try {
+      const url = await uploadMediaFile(file, `${salon.id}/payment-qr`);
+      setPayQrUrl(url);
+      onToast('success', 'QR Scanner photo uploaded! Click Save Settings to apply.');
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'QR upload failed.');
+    } finally {
+      setUploadingQr(false);
+    }
+  }
 
   async function handleLogoUpload(file: File | undefined) {
     if (!file) return;
@@ -70,6 +95,14 @@ export function SettingsView({
           close_time: closeTime,
           logo_url: logoUrl || null,
           plan_prices: prices,
+          ...(globalPayEnabled && adminPayAllowed
+            ? {
+                payment_method_enabled: payEnabled,
+                upi_id: upiId.trim(),
+                payment_qr_url: payQrUrl || null,
+                payment_note: payNote.trim(),
+              }
+            : {}),
         })
         .eq('id', salon.id);
       if (error) throw error;
@@ -266,7 +299,103 @@ export function SettingsView({
           </div>
         </div>
 
-        <button type="submit" disabled={saving || uploading} className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm">
+        {globalPayEnabled && (
+          <div className="rounded-2xl border border-[#E8C67D]/25 bg-black/35 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4 text-[#E8C67D]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#E8C67D]">
+                  Direct Customer Payments (UPI / QR Scanner)
+                </h3>
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-300">
+                  Optional · Beta
+                </span>
+              </div>
+              {adminPayAllowed && (
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-white">
+                  <input
+                    type="checkbox"
+                    checked={payEnabled}
+                    onChange={(e) => setPayEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[#E8C67D]"
+                  />
+                  Show to Customers
+                </label>
+              )}
+            </div>
+
+            {!adminPayAllowed ? (
+              <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-xs text-white/65">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-white/45" />
+                <p>
+                  This optional payment scanner feature is currently disabled for your salon. Ask the ParlourDesk Super
+                  Admin to enable <strong>UPI/QR Payments</strong> for your account so customers can pay directly to your
+                  bank with 0% fees.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs text-white/60">
+                  Upload your GPay / PhonePe / Paytm QR scanner photo and/or enter your UPI ID. Customers will see it on
+                  the Client App and right after booking online.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  {payQrUrl ? (
+                    <div className="relative h-24 w-24 overflow-hidden rounded-2xl border border-[#E8C67D]/40 bg-white p-1">
+                      <img src={payQrUrl} alt="Payment QR" className="h-full w-full rounded-xl object-contain" />
+                      <button
+                        type="button"
+                        onClick={() => setPayQrUrl('')}
+                        className="absolute -right-1 -top-1 rounded-full bg-rose-600 p-1 text-white shadow"
+                        title="Remove QR photo"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex h-24 w-24 items-center justify-center rounded-2xl border border-dashed border-white/20 bg-white/[0.03] text-center text-[10px] text-white/40 px-2">
+                      No QR Uploaded
+                    </div>
+                  )}
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E8C67D]/35 bg-[#E8C67D]/10 px-4 py-2.5 text-xs font-bold text-[#E8C67D] hover:bg-[#E8C67D]/20 transition">
+                    {uploadingQr ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                    {uploadingQr ? 'Uploading...' : 'Upload QR Scanner Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleQrUpload(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-white/65">UPI ID (for 1-tap Pay App link)</label>
+                    <input
+                      className="input-dark font-mono text-xs"
+                      placeholder="e.g. angels@okaxis"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-white/65">Account Name / Note (optional)</label>
+                    <input
+                      className="input-dark text-xs"
+                      placeholder="e.g. Pay to Sunita Patil · Send screenshot"
+                      value={payNote}
+                      onChange={(e) => setPayNote(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button type="submit" disabled={saving || uploading || uploadingQr} className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm">
           <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Settings'}
         </button>
       </form>

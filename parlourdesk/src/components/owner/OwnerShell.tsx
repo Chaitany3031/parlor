@@ -57,9 +57,10 @@ export function OwnerShell({
   onInstallApp,
   children,
 }: OwnerShellProps) {
+  const subRequired = salon.subscription_required !== false;
   const endDate = salon.status === 'active' ? salon.plan_ends_at : salon.trial_ends_at;
   const daysLeft = daysUntil(endDate);
-  const isExpired = salon.status === 'expired' || daysLeft < 0;
+  const isExpired = subRequired && (salon.status === 'expired' || daysLeft < 0);
 
   return (
     <div className="hero-mesh flex min-h-screen text-white">

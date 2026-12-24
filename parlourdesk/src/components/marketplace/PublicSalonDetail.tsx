@@ -24,6 +24,7 @@ import {
   todayISO,
 } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
+import { SalonPaymentCard } from '../SalonPaymentCard';
 
 interface PublicSalonDetailProps {
   salonCode: string;
@@ -304,30 +305,44 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
 
         {/* Booking Confirmation Card */}
         {confirmation && (
-          <div className="glass-card-strong rounded-3xl border border-emerald-400/40 bg-emerald-950/30 p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-emerald-400" />
-                <div>
-                  <h2 className="text-lg font-bold text-white">Booking Sent to {confirmation.salon_name}!</h2>
-                  <p className="mt-1 text-xs text-emerald-100/80">
-                    {confirmation.service_names} · {formatDateDDMMYYYY(confirmation.appointment_date)} at{' '}
-                    {confirmation.time_slot} · Total <strong>{formatINR(confirmation.total_price)}</strong> ({confirmation.duration_min}m)
-                  </p>
+          <div className="space-y-4">
+            <div className="glass-card-strong rounded-3xl border border-emerald-400/40 bg-emerald-950/30 p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-emerald-400" />
+                  <div>
+                    <h2 className="text-lg font-bold text-white">Booking Sent to {confirmation.salon_name}!</h2>
+                    <p className="mt-1 text-xs text-emerald-100/80">
+                      {confirmation.service_names} · {formatDateDDMMYYYY(confirmation.appointment_date)} at{' '}
+                      {confirmation.time_slot} · Total <strong>{formatINR(confirmation.total_price)}</strong> ({confirmation.duration_min}m)
+                    </p>
+                  </div>
                 </div>
+                <a
+                  href={buildWhatsAppUrl(
+                    confirmation.salon_phone,
+                    `Hi ${confirmation.salon_name}! I just booked on ParlourDesk.\nServices: ${confirmation.service_names}\nDate: ${formatDateDDMMYYYY(confirmation.appointment_date)}\nSlot: ${confirmation.time_slot}\nEstimate: ${formatINR(confirmation.total_price)}\nPlease confirm! ✨`
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  <MessageCircle className="h-4 w-4" /> Confirm on WhatsApp
+                </a>
               </div>
-              <a
-                href={buildWhatsAppUrl(
-                  confirmation.salon_phone,
-                  `Hi ${confirmation.salon_name}! I just booked on ParlourDesk.\nServices: ${confirmation.service_names}\nDate: ${formatDateDDMMYYYY(confirmation.appointment_date)}\nSlot: ${confirmation.time_slot}\nEstimate: ${formatINR(confirmation.total_price)}\nPlease confirm! ✨`
-                )}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
-              >
-                <MessageCircle className="h-4 w-4" /> Confirm on WhatsApp
-              </a>
             </div>
+
+            {salon.payment_info && (
+              <SalonPaymentCard
+                salonName={salon.salon_name}
+                salonPhone={salon.phone}
+                paymentInfo={salon.payment_info}
+                amount={Number(confirmation.total_price || 0)}
+                label={confirmation.service_names || 'Salon Booking'}
+                customerName={clientName || 'Customer'}
+                customerPhone={cleanIndianPhone(clientPhone)}
+              />
+            )}
           </div>
         )}
 

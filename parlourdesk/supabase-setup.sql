@@ -715,6 +715,8 @@ begin
     new.suspended_reason := null;
     new.trial_ends_at := now() + interval '14 days';
     new.plan_ends_at := null;
+    new.subscription_required := true;
+    new.payment_feature_enabled := false;
     return new;
   end if;
 
@@ -726,6 +728,8 @@ begin
     new.suspended_reason := old.suspended_reason;
     new.trial_ends_at := old.trial_ends_at;
     new.plan_ends_at := old.plan_ends_at;
+    new.subscription_required := old.subscription_required;
+    new.payment_feature_enabled := old.payment_feature_enabled;
     return new;
   end if;
 
@@ -1154,6 +1158,349 @@ begin
 exception when duplicate_object or undefined_object then
   null;
 end $$;
+
+-- ----------------------------------------------------------------------------
+-- 9. Experimental / Optional Feature Columns:
+--    - Free Complimentary Access (subscription_required toggle)
+--    - Per-Salon Customer UPI / QR Scanner Payments (global + per-salon flag)
+-- ----------------------------------------------------------------------------
+alter table public.salon_platform_settings
+  add column if not exists feature_salon_payments boolean not null default true;
+
+alter table public.salons
+  add column if not exists subscription_required boolean not null default true;
+
+alter table public.salons
+  add column if not exists payment_feature_enabled boolean not null default false;
+
+alter table public.salons
+  add column if not exists payment_method_enabled boolean not null default false;
+
+alter table public.salons
+  add column if not exists upi_id text not null default '';
+
+alter table public.salons
+  add column if not exists payment_qr_url text;
+
+alter table public.salons
+  add column if not exists payment_note text not null default '';
+
+-- Admin RPC: Toggle whether a salon requires a paid subscription (Free Access <-> Paid Sub)
+create or replace function public.set_salon_subscription_required(
+  p_salon_id uuid,
+  p_required boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_salon_super_admin() then
+    raise exception 'Unauthorized: Super Admin access required.';
+  end if;
+
+  update public.salons
+  set
+    subscription_required = p_required,
+    status = case
+      when not p_required and status <> 'suspended' then 'active'
+      when p_required and status = 'active' and (plan_ends_at is null or plan_ends_at <= now()) then
+        case when trial_ends_at > now() then 'trial' else 'expired' end
+      else status
+    end
+  where id = p_salon_id;
+end;
+$$;
+
+-- Admin RPC: Enable/disable optional customer UPI/QR payment feature for a specific salon
+create or replace function public.set_salon_payment_feature(
+  p_salon_id uuid,
+  p_enabled boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_salon_super_admin() then
+    raise exception 'Unauthorized: Super Admin access required.';
+  end if;
+
+  update public.salons
+  set payment_feature_enabled = p_enabled
+  where id = p_salon_id;
+end;
+$$;
+
+-- Admin RPC: Global kill-switch for the experimental UPI/QR payments feature
+create or replace function public.set_global_payment_feature(p_enabled boolean)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_salon_super_admin() then
+    raise exception 'Unauthorized: Super Admin access required.';
+  end if;
+
+  update public.salon_platform_settings
+  set
+    feature_salon_payments = p_enabled,
+    updated_at = now()
+  where id = 1;
+end;
+$$;
+
+-- Update client_portal to return payment_info ONLY when global flag + admin flag + owner flag are ON
+create or replace function public.client_portal(p_salon_code text, p_phone text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_salon record;
+  v_client record;
+  v_clean_phone text;
+  v_stylist jsonb;
+  v_package jsonb;
+  v_payments jsonb;
+  v_visits jsonb;
+  v_appointments jsonb;
+  v_global_pay boolean := false;
+  v_payment_info jsonb := null;
+begin
+  v_clean_phone := right(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 10);
+
+  if length(v_clean_phone) < 10 then
+    return jsonb_build_object('error', 'Please enter a valid 10-digit mobile number.');
+  end if;
+
+  select * into v_salon
+  from public.salons
+  where upper(salon_code) = upper(trim(coalesce(p_salon_code, '')))
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('error', 'Salon code not found. Check the 6-character code with your parlour.');
+  end if;
+
+  if v_salon.status = 'suspended' then
+    return jsonb_build_object('error', 'This parlour portal is temporarily paused. Please contact the parlour directly.');
+  end if;
+
+  select * into v_client
+  from public.clients
+  where salon_id = v_salon.id
+    and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 10) = v_clean_phone
+  order by created_at desc
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('error', 'No client profile found for this phone number at ' || v_salon.salon_name || '.');
+  end if;
+
+  select coalesce(feature_salon_payments, false) into v_global_pay
+  from public.salon_platform_settings where id = 1;
+
+  if v_global_pay
+     and coalesce(v_salon.payment_feature_enabled, false)
+     and coalesce(v_salon.payment_method_enabled, false)
+     and (nullif(trim(coalesce(v_salon.upi_id, '')), '') is not null or nullif(trim(coalesce(v_salon.payment_qr_url, '')), '') is not null) then
+    v_payment_info := jsonb_build_object(
+      'upi_id', trim(coalesce(v_salon.upi_id, '')),
+      'qr_url', v_salon.payment_qr_url,
+      'note', trim(coalesce(v_salon.payment_note, ''))
+    );
+  end if;
+
+  select to_jsonb(t) into v_stylist
+  from (
+    select id, name, phone, speciality, shift, photo_url
+    from public.stylists
+    where id = v_client.stylist_id
+  ) t;
+
+  select to_jsonb(t) into v_package
+  from (
+    select id, name, category, description, duration_label, price, schedule
+    from public.service_packages
+    where id = v_client.package_id
+  ) t;
+
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.paid_at desc), '[]'::jsonb) into v_payments
+  from (
+    select id, receipt_no, plan, amount, mode, paid_at, valid_till
+    from public.salon_payments
+    where client_id = v_client.id
+    order by paid_at desc
+    limit 20
+  ) t;
+
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.checked_in_at desc), '[]'::jsonb) into v_visits
+  from (
+    select id, service_note, checked_in_at
+    from public.salon_visits
+    where client_id = v_client.id
+      and checked_in_at >= date_trunc('month', now())
+    order by checked_in_at desc
+  ) t;
+
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.appointment_date asc), '[]'::jsonb) into v_appointments
+  from (
+    select id, service_names, appointment_date, time_slot, duration_min, total_price, status
+    from public.salon_appointments
+    where salon_id = v_salon.id
+      and (
+        client_id = v_client.id
+        or right(regexp_replace(coalesce(client_phone, ''), '\D', '', 'g'), 10) = v_clean_phone
+      )
+      and appointment_date >= (current_date - 7)
+    order by appointment_date asc
+    limit 10
+  ) t;
+
+  return jsonb_build_object(
+    'salon', jsonb_build_object(
+      'id', v_salon.id,
+      'salon_name', v_salon.salon_name,
+      'salon_code', v_salon.salon_code,
+      'city', v_salon.city,
+      'address', v_salon.address,
+      'phone', v_salon.phone,
+      'logo_url', v_salon.logo_url,
+      'open_time', v_salon.open_time,
+      'close_time', v_salon.close_time,
+      'plan_prices', v_salon.plan_prices,
+      'payment_info', v_payment_info
+    ),
+    'client', jsonb_build_object(
+      'id', v_client.id,
+      'name', v_client.name,
+      'phone', v_client.phone,
+      'gender', v_client.gender,
+      'age', v_client.age,
+      'skin_type', v_client.skin_type,
+      'beauty_notes', v_client.beauty_notes,
+      'plan', v_client.plan,
+      'fee', v_client.fee,
+      'start_date', v_client.start_date,
+      'expiry_date', v_client.expiry_date,
+      'photo_url', v_client.photo_url
+    ),
+    'stylist', v_stylist,
+    'package', v_package,
+    'payments', v_payments,
+    'visits', v_visits,
+    'appointments', v_appointments
+  );
+end;
+$$;
+
+-- Update public_get_salon_detail to include payment_info when enabled
+create or replace function public.public_get_salon_detail(p_salon_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_salon record;
+  v_services jsonb;
+  v_stylists jsonb;
+  v_reviews jsonb;
+  v_booked_slots jsonb;
+  v_global_pay boolean := false;
+  v_payment_info jsonb := null;
+begin
+  select * into v_salon
+  from public.salons
+  where upper(salon_code) = upper(trim(coalesce(p_salon_code, '')))
+    and status <> 'suspended'
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('error', 'Salon not found or temporarily paused.');
+  end if;
+
+  select coalesce(feature_salon_payments, false) into v_global_pay
+  from public.salon_platform_settings where id = 1;
+
+  if v_global_pay
+     and coalesce(v_salon.payment_feature_enabled, false)
+     and coalesce(v_salon.payment_method_enabled, false)
+     and (nullif(trim(coalesce(v_salon.upi_id, '')), '') is not null or nullif(trim(coalesce(v_salon.payment_qr_url, '')), '') is not null) then
+    v_payment_info := jsonb_build_object(
+      'upi_id', trim(coalesce(v_salon.upi_id, '')),
+      'qr_url', v_salon.payment_qr_url,
+      'note', trim(coalesce(v_salon.payment_note, ''))
+    );
+  end if;
+
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.popular desc, t.category asc, t.name asc), '[]'::jsonb)
+  into v_services
+  from (
+    select id, name, category, description, price, duration_min, image_url, popular
+    from public.salon_services
+    where salon_id = v_salon.id
+  ) t;
+
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.name asc), '[]'::jsonb)
+  into v_stylists
+  from (
+    select id, name, speciality, shift, photo_url
+    from public.stylists
+    where salon_id = v_salon.id
+  ) t;
+
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.created_at desc), '[]'::jsonb)
+  into v_reviews
+  from (
+    select id, reviewer_name, rating, review_text, created_at
+    from public.salon_reviews
+    where salon_id = v_salon.id
+    order by created_at desc
+    limit 50
+  ) t;
+
+  select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb)
+  into v_booked_slots
+  from (
+    select appointment_date, time_slot, stylist_id
+    from public.salon_appointments
+    where salon_id = v_salon.id
+      and appointment_date >= current_date
+      and status in ('confirmed', 'pending')
+  ) t;
+
+  return jsonb_build_object(
+    'salon', jsonb_build_object(
+      'id', v_salon.id,
+      'salon_name', v_salon.salon_name,
+      'salon_code', v_salon.salon_code,
+      'city', v_salon.city,
+      'address', v_salon.address,
+      'phone', v_salon.phone,
+      'open_time', v_salon.open_time,
+      'close_time', v_salon.close_time,
+      'logo_url', v_salon.logo_url,
+      'payment_info', v_payment_info
+    ),
+    'services', v_services,
+    'stylists', v_stylists,
+    'reviews', v_reviews,
+    'booked_slots', v_booked_slots
+  );
+end;
+$$;
+
+grant execute on function public.set_salon_subscription_required(uuid, boolean) to authenticated;
+grant execute on function public.set_salon_payment_feature(uuid, boolean) to authenticated;
+grant execute on function public.set_global_payment_feature(boolean) to authenticated;
 
 -- Done! Reload schema cache so PostgREST sees new tables & RPCs right away.
 notify pgrst, 'reload schema';

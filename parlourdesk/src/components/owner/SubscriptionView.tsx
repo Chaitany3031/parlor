@@ -17,6 +17,7 @@ export function SubscriptionView({ salon, settings, requests, onRefresh, onToast
   const [refNote, setRefNote] = useState('');
   const [submitting, setSubmitting] = useState<SaasPlan | null>(null);
 
+  const subRequired = salon.subscription_required !== false;
   const endDate = salon.status === 'active' ? salon.plan_ends_at : salon.trial_ends_at;
   const daysLeft = daysUntil(endDate);
 
@@ -48,22 +49,42 @@ export function SubscriptionView({ salon, settings, requests, onRefresh, onToast
         <p className="text-xs text-white/55">Manage your SaaS plan and renewals</p>
       </div>
 
-      <div className="glass-card-strong rounded-3xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2A7C3]/15 px-3 py-1 text-xs font-bold uppercase text-[#F2A7C3]">
-              <Sparkles className="h-3.5 w-3.5" /> {salon.plan} Plan · {salon.status}
-            </span>
-            <h2 className="mt-2 font-display text-2xl font-bold text-white">
-              {daysLeft >= 0 ? `${daysLeft} days remaining` : `Expired ${Math.abs(daysLeft)} days ago`}
-            </h2>
-            <p className="mt-1 text-xs text-white/55">
-              Valid till: {formatDateDDMMYYYY(endDate)}
-            </p>
+      {!subRequired ? (
+        <div className="glass-card-strong rounded-3xl border border-emerald-400/35 bg-emerald-950/25 p-7">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold uppercase text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Free Access Enabled
+              </span>
+              <h2 className="mt-3 font-display text-2xl font-bold text-white">
+                Complimentary Access by Admin
+              </h2>
+              <p className="mt-1.5 max-w-xl text-sm text-emerald-100/75">
+                Your salon ({salon.salon_name}) has been granted <strong>free access</strong> to ParlourDesk with no
+                monthly subscription fee required. Enjoy all features!
+              </p>
+            </div>
+            <Sparkles className="h-12 w-12 text-emerald-300 shrink-0" />
           </div>
-          <CreditCard className="h-10 w-10 text-[#E8C67D]" />
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="glass-card-strong rounded-3xl p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2A7C3]/15 px-3 py-1 text-xs font-bold uppercase text-[#F2A7C3]">
+                  <Sparkles className="h-3.5 w-3.5" /> {salon.plan} Plan · {salon.status}
+                </span>
+                <h2 className="mt-2 font-display text-2xl font-bold text-white">
+                  {daysLeft >= 0 ? `${daysLeft} days remaining` : `Expired ${Math.abs(daysLeft)} days ago`}
+                </h2>
+                <p className="mt-1 text-xs text-white/55">
+                  Valid till: {formatDateDDMMYYYY(endDate)}
+                </p>
+              </div>
+              <CreditCard className="h-10 w-10 text-[#E8C67D]" />
+            </div>
+          </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         {(['basic', 'pro'] as const).map((planKey) => {
@@ -118,6 +139,8 @@ export function SubscriptionView({ salon, settings, requests, onRefresh, onToast
           );
         })}
       </div>
+        </>
+      )}
 
       {/* Payment Requests History */}
       <div className="glass-card rounded-3xl p-5">

@@ -3,6 +3,12 @@ export type SalonStatus = 'trial' | 'active' | 'expired' | 'suspended';
 export type PaymentMode = 'Cash' | 'UPI' | 'Card';
 export type AppointmentStatus = 'confirmed' | 'pending' | 'completed' | 'cancelled';
 
+export interface SalonPaymentInfo {
+  upi_id: string;
+  qr_url: string | null;
+  note: string;
+}
+
 export interface Salon {
   id: string;
   owner_id: string;
@@ -22,6 +28,12 @@ export interface Salon {
   salon_code: string;
   logo_url: string | null;
   plan_prices: Record<string, number>;
+  subscription_required?: boolean;
+  payment_feature_enabled?: boolean;
+  payment_method_enabled?: boolean;
+  upi_id?: string;
+  payment_qr_url?: string | null;
+  payment_note?: string;
   created_at: string;
 }
 
@@ -149,6 +161,7 @@ export interface PlatformSettings {
   support_email: string;
   razorpay_link_499: string;
   razorpay_link_999: string;
+  feature_salon_payments?: boolean;
   updated_at?: string;
 }
 
@@ -178,6 +191,7 @@ export interface ClientPortalData {
     open_time: string;
     close_time: string;
     plan_prices: Record<string, number>;
+    payment_info?: SalonPaymentInfo | null;
   };
   client: {
     id: string;
@@ -298,6 +312,7 @@ export interface PublicSalonDetail {
     open_time: string;
     close_time: string;
     logo_url: string | null;
+    payment_info?: SalonPaymentInfo | null;
   };
   services: Array<{
     id: string;

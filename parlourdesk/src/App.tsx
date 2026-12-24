@@ -557,6 +557,7 @@ export function App() {
               {activeTab === 'settings' && (
                 <SettingsView
                   salon={salon}
+                  platformSettings={platformSettings}
                   packages={packages}
                   onRefresh={refreshOwnerWorkspace}
                   onToast={onToast}

@@ -15,6 +15,9 @@ import {
   Save,
   UserPlus,
   Sparkles,
+  QrCode,
+  Gift,
+  FlaskConical,
 } from 'lucide-react';
 import {
   BarChart,
@@ -115,12 +118,84 @@ export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPan
   const salonMap = useMemo(() => new Map(salons.map((s) => [s.id, s])), [salons]);
 
   const activeSalons = salons.filter((s) => s.status === 'active');
+  const freeAccessSalons = salons.filter((s) => s.subscription_required === false);
   const trialSalons = salons.filter((s) => s.status === 'trial');
   const expiredSalons = salons.filter((s) => s.status === 'expired');
   const suspendedSalons = salons.filter((s) => s.status === 'suspended');
 
-  const mrr = activeSalons.reduce((sum, s) => sum + SAAS_PLANS[s.plan].price, 0);
+  // Exclude complimentary free-access salons from MRR so revenue is accurate
+  const mrr = activeSalons
+    .filter((s) => s.subscription_required !== false)
+    .reduce((sum, s) => sum + SAAS_PLANS[s.plan].price, 0);
   const pendingRequests = requests.filter((r) => r.status === 'pending');
+  const globalPayEnabled = settings?.feature_salon_payments !== false;
+
+  async function handleToggleGlobalPayments() {
+    setBusyId('global-pay');
+    try {
+      const next = !globalPayEnabled;
+      const { error } = await supabase.rpc('set_global_payment_feature', { p_enabled: next });
+      if (error) throw error;
+      onToast(
+        'success',
+        next
+          ? 'Direct UPI/QR Payment feature enabled globally.'
+          : 'Direct UPI/QR Payment feature hidden globally across the app.'
+      );
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Failed to toggle global feature.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleToggleSubRequired(salon: Salon) {
+    setBusyId(salon.id);
+    try {
+      const currentlyRequired = salon.subscription_required !== false;
+      const nextRequired = !currentlyRequired;
+      const { error } = await supabase.rpc('set_salon_subscription_required', {
+        p_salon_id: salon.id,
+        p_required: nextRequired,
+      });
+      if (error) throw error;
+      onToast(
+        'success',
+        nextRequired
+          ? `Subscription re-enabled for ${salon.salon_name}.`
+          : `${salon.salon_name} now has Complimentary Free Access!`
+      );
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Failed to update subscription mode.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleToggleSalonPaymentFeature(salon: Salon) {
+    setBusyId(salon.id);
+    try {
+      const next = !Boolean(salon.payment_feature_enabled);
+      const { error } = await supabase.rpc('set_salon_payment_feature', {
+        p_salon_id: salon.id,
+        p_enabled: next,
+      });
+      if (error) throw error;
+      onToast(
+        'success',
+        next
+          ? `UPI/QR scanner enabled for ${salon.salon_name}.`
+          : `UPI/QR scanner disabled for ${salon.salon_name}.`
+      );
+      await loadAll();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Failed to toggle salon payment feature.');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   const filteredSalons = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -446,6 +521,43 @@ export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPan
           </div>
         </div>
 
+        {/* Experimental Feature Flag Kill-Switch */}
+        <div className="glass-card rounded-3xl border border-amber-400/30 bg-amber-950/15 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-300">
+              <FlaskConical className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-white">Direct Customer Payments (UPI / QR Scanner)</h2>
+                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+                  Test Feature Flag
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-white/65">
+                {globalPayEnabled
+                  ? `Active globally — you can enable or disable UPI/QR scanners per salon below. ${freeAccessSalons.length} salon(s) currently on Free Access.`
+                  : 'Currently HIDDEN globally from all salons, Client App, and Booking pages. No code revert needed!'}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleToggleGlobalPayments}
+            disabled={busyId === 'global-pay'}
+            className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+              globalPayEnabled
+                ? 'border border-amber-400/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                : 'btn-primary'
+            }`}
+          >
+            {busyId === 'global-pay'
+              ? 'Updating...'
+              : globalPayEnabled
+                ? 'Disable Feature Globally'
+                : 'Enable Feature Globally'}
+          </button>
+        </div>
+
         {/* All Salons Table */}
         <div className="glass-card rounded-3xl p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -518,6 +630,16 @@ export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPan
                           >
                             {s.status}
                           </span>
+                          {s.subscription_required === false && (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-teal-200">
+                              <Gift className="h-2.5 w-2.5" /> Free
+                            </span>
+                          )}
+                          {globalPayEnabled && s.payment_feature_enabled && (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-[#E8C67D]/20 px-2 py-0.5 text-[10px] font-bold uppercase text-[#E8C67D]">
+                              <QrCode className="h-2.5 w-2.5" /> QR On
+                            </span>
+                          )}
                         </td>
                         <td className="py-3.5 pr-3">
                           <p className="font-bold text-white">{st?.client_count ?? 0} clients</p>
@@ -529,6 +651,38 @@ export function SuperAdminPanel({ userEmail, onSignOut, onToast }: SuperAdminPan
                         </td>
                         <td className="py-3.5 text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <button
+                              onClick={() => handleToggleSubRequired(s)}
+                              disabled={busyId === s.id}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                s.subscription_required === false
+                                  ? 'bg-teal-500/25 text-teal-200 border border-teal-400/35 hover:bg-teal-500/35'
+                                  : 'bg-white/8 text-white/75 hover:bg-white/15'
+                              }`}
+                              title={
+                                s.subscription_required === false
+                                  ? 'Click to require paid subscription again'
+                                  : 'Grant complimentary free access (no subscription charge)'
+                              }
+                            >
+                              <Gift className="h-3 w-3" />
+                              {s.subscription_required === false ? 'Free Access' : 'Make Free'}
+                            </button>
+                            {globalPayEnabled && (
+                              <button
+                                onClick={() => handleToggleSalonPaymentFeature(s)}
+                                disabled={busyId === s.id}
+                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                  s.payment_feature_enabled
+                                    ? 'bg-[#E8C67D]/25 text-[#E8C67D] border border-[#E8C67D]/40 hover:bg-[#E8C67D]/35'
+                                    : 'bg-white/8 text-white/65 hover:bg-white/15'
+                                }`}
+                                title="Toggle optional customer UPI/QR payment scanner for this salon"
+                              >
+                                <QrCode className="h-3 w-3" />
+                                {s.payment_feature_enabled ? 'QR ON' : 'QR Off'}
+                              </button>
+                            )}
                             <button
                               onClick={() => handleActivate(s)}
                               disabled={busyId === s.id}
