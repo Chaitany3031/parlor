@@ -134,9 +134,10 @@ export function mergeSiteCms(partial: Partial<SiteCms> | null | undefined): Site
 export function getInstagramEmbedUrl(rawUrl: string): string | null {
   if (!rawUrl) return null;
   const cleaned = rawUrl.trim();
-  const match = cleaned.match(/instagram\.com\/(?:[^/]+\/)?(p|reel|tv)\/([A-Za-z0-9_-]+)/i);
+  const match = cleaned.match(/instagram\.com\/(?:[^/"'\s]+\/)?(p|reels?|tv)\/([A-Za-z0-9_-]+)/i);
   if (!match) return null;
-  const type = match[1].toLowerCase() === 'tv' ? 'tv' : match[1].toLowerCase();
+  const rawType = match[1].toLowerCase();
+  const type = rawType === 'reels' ? 'reel' : rawType === 'tv' ? 'tv' : rawType;
   const code = match[2];
   return `https://www.instagram.com/${type}/${code}/embed/`;
 }
