@@ -93,6 +93,16 @@ export const DEFAULT_SITE_CMS: SiteCms = {
     saas_pricing: true,
     faq: true,
   },
+  features: [
+    { id: 'f-1', icon: 'users', title: 'Client Memberships & Notes', desc: 'Photos, skin type, beauty preferences, active packages & auto-calculated expiry dates.' },
+    { id: 'f-2', icon: 'calendar', title: 'Online Slot Bookings', desc: 'Shareable salon booking page with multi-service pricing, stylists & conflict protection.' },
+    { id: 'f-3', icon: 'message', title: 'WhatsApp Reminders & Receipts', desc: 'One-tap renewal reminders and printable glossy receipts sent straight to WhatsApp.' },
+    { id: 'f-4', icon: 'qr', title: 'Check-in Desk Kiosk', desc: 'Big phone keypad at reception: green welcome for active clients, red alert if expired.' },
+    { id: 'f-5', icon: 'smartphone', title: 'Passwordless Client App', desc: 'Clients enter Salon Code + Phone for days left ring, visits calendar & care routine.' },
+    { id: 'f-6', icon: 'chart', title: 'Income & Mode Analytics', desc: '6-month revenue charts, Cash/UPI/Card split, new clients growth & CSV export.' },
+    { id: 'f-7', icon: 'scissors', title: 'Stylists & Care Packages', desc: 'Assign staff and share 6-day Bridal, Glow & Hair Care rituals with clients.' },
+    { id: 'f-8', icon: 'shield', title: 'Multi-Salon SaaS & CMS', desc: 'Super Admin controls Free Access, optional UPI/QR scanners, suspensions & live CMS.' },
+  ],
   faqs: [
     {
       q: 'How do I book an appointment at Angels Beauty Parlour & Spa?',
@@ -126,8 +136,9 @@ export function mergeSiteCms(partial: Partial<SiteCms> | null | undefined): Site
     instagram_posts: Array.isArray(partial.instagram_posts)
       ? partial.instagram_posts
       : DEFAULT_SITE_CMS.instagram_posts,
-    reviews: Array.isArray(partial.reviews) && partial.reviews.length > 0 ? partial.reviews : DEFAULT_SITE_CMS.reviews,
-    faqs: Array.isArray(partial.faqs) && partial.faqs.length > 0 ? partial.faqs : DEFAULT_SITE_CMS.faqs,
+    reviews: Array.isArray(partial.reviews) ? partial.reviews : DEFAULT_SITE_CMS.reviews,
+    features: Array.isArray(partial.features) ? partial.features : DEFAULT_SITE_CMS.features,
+    faqs: Array.isArray(partial.faqs) ? partial.faqs : DEFAULT_SITE_CMS.faqs,
   };
 }
 

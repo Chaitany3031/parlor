@@ -23,9 +23,21 @@ import {
 } from 'lucide-react';
 import { SAAS_PLANS } from '../lib/config';
 import { buildWhatsAppUrl, formatINR } from '../lib/format';
-import { SiteCms } from '../types/cms';
+import { CmsFeatureIcon, SiteCms } from '../types/cms';
 import { getInstagramEmbedUrl } from '../lib/defaultCms';
 import { AnimatedCounter } from './AnimatedCounter';
+
+const FEATURE_ICON_MAP: Record<CmsFeatureIcon, typeof Users> = {
+  users: Users,
+  calendar: CalendarCheck,
+  message: MessageCircle,
+  qr: QrCode,
+  smartphone: Smartphone,
+  chart: BarChart3,
+  scissors: Scissors,
+  shield: ShieldCheck,
+  sparkles: Sparkles,
+};
 
 interface LandingPageProps {
   cms: SiteCms;
@@ -35,17 +47,6 @@ interface LandingPageProps {
   canInstall: boolean;
   onInstallApp: () => void;
 }
-
-const FEATURES = [
-  { icon: Users, title: 'Client Memberships & Notes', desc: 'Photos, skin type, beauty preferences, active packages & auto-calculated expiry dates.' },
-  { icon: CalendarCheck, title: 'Online Slot Bookings', desc: 'Shareable salon booking page with multi-service pricing, stylists & conflict protection.' },
-  { icon: MessageCircle, title: 'WhatsApp Reminders & Receipts', desc: 'One-tap renewal reminders and printable glossy receipts sent straight to WhatsApp.' },
-  { icon: QrCode, title: 'Check-in Desk Kiosk', desc: 'Big phone keypad at reception: green welcome for active clients, red alert if expired.' },
-  { icon: Smartphone, title: 'Passwordless Client App', desc: 'Clients enter Salon Code + Phone for days left ring, visits calendar & care routine.' },
-  { icon: BarChart3, title: 'Income & Mode Analytics', desc: '6-month revenue charts, Cash/UPI/Card split, new clients growth & CSV export.' },
-  { icon: Scissors, title: 'Stylists & Care Packages', desc: 'Assign staff and share 6-day Bridal, Glow & Hair Care rituals with clients.' },
-  { icon: ShieldCheck, title: 'Multi-Salon SaaS & CMS', desc: 'Super Admin controls Free Access, optional UPI/QR scanners, suspensions & live CMS.' },
-];
 
 export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall, onInstallApp }: LandingPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -506,12 +507,12 @@ export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall,
               ))}
             </div>
 
-            {cms.sections.saas_features && (
+            {cms.sections.saas_features && cms.features.length > 0 && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {FEATURES.map((f) => {
-                  const Icon = f.icon;
+                {cms.features.map((f) => {
+                  const Icon = FEATURE_ICON_MAP[f.icon] || Sparkles;
                   return (
-                    <div key={f.title} className="glass-card rounded-2xl p-5 hover:border-[#F2A7C3]/35 transition">
+                    <div key={f.id || f.title} className="glass-card rounded-2xl p-5 hover:border-[#F2A7C3]/35 transition">
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F2A7C3]/20 to-[#E8C67D]/15 text-[#F2A7C3]">
                         <Icon className="h-5 w-5" />
                       </div>

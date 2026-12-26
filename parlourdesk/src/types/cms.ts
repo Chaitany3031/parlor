@@ -26,6 +26,24 @@ export interface CmsFaqItem {
   a: string;
 }
 
+export type CmsFeatureIcon =
+  | 'users'
+  | 'calendar'
+  | 'message'
+  | 'qr'
+  | 'smartphone'
+  | 'chart'
+  | 'scissors'
+  | 'shield'
+  | 'sparkles';
+
+export interface CmsFeatureItem {
+  id: string;
+  icon: CmsFeatureIcon;
+  title: string;
+  desc: string;
+}
+
 export interface CmsSectionsVisibility {
   gallery: boolean;
   instagram: boolean;
@@ -70,5 +88,6 @@ export interface SiteCms {
   saas_subheading: string;
   footer_note: string;
   sections: CmsSectionsVisibility;
+  features: CmsFeatureItem[];
   faqs: CmsFaqItem[];
 }
