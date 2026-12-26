@@ -39,7 +39,7 @@ interface SiteCmsEditorProps {
 
 type CmsTab = 'brand' | 'hero' | 'gallery' | 'instagram' | 'reviews' | 'saas' | 'visibility';
 
-const GALLERY_CATS = ['Bridal', 'Makeup', 'Hair', 'Facial', 'Nails', 'Spa'];
+const DEFAULT_GALLERY_CATS = ['Bridal', 'Makeup', 'Hair', 'Facial', 'Nails', 'Spa'];
 const FEATURE_ICONS: Array<{ value: CmsFeatureIcon; label: string }> = [
   { value: 'users', label: 'Clients / Users' },
   { value: 'calendar', label: 'Calendar / Bookings' },
@@ -69,8 +69,48 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
 
   // Gallery Create state
   const [newCap, setNewCap] = useState('');
-  const [newCat, setNewCat] = useState('Bridal');
+  const [newCat, setNewCat] = useState(
+    initialCms.gallery_categories?.[0] || DEFAULT_GALLERY_CATS[0]
+  );
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [newCategoryName, setNewCategoryName] = useState('');
+
+  const galleryCategories =
+    cms.gallery_categories && cms.gallery_categories.length > 0
+      ? cms.gallery_categories
+      : DEFAULT_GALLERY_CATS;
+
+  function handleAddCategory() {
+    const clean = newCategoryName.trim();
+    if (!clean) return;
+    if (galleryCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      onToast('error', `Category "${clean}" already exists.`);
+      return;
+    }
+    setCms((prev) => ({
+      ...prev,
+      gallery_categories: [...galleryCategories, clean],
+    }));
+    setNewCat(clean);
+    setNewCategoryName('');
+    onToast('success', `Category "${clean}" added! Click Save & Publish Live.`);
+  }
+
+  function handleDeleteCategory(cat: string) {
+    if (galleryCategories.length <= 1) {
+      onToast('error', 'Keep at least one gallery category.');
+      return;
+    }
+    const nextCats = galleryCategories.filter((c) => c !== cat);
+    const fallback = nextCats[0];
+    setCms((prev) => ({
+      ...prev,
+      gallery_categories: nextCats,
+      gallery: prev.gallery.map((g) => (g.category === cat ? { ...g, category: fallback } : g)),
+    }));
+    if (newCat === cat) setNewCat(fallback);
+    onToast('info', `Removed "${cat}" (moved any photos to "${fallback}").`);
+  }
 
   // Instagram Create state
   const [newIgUrl, setNewIgUrl] = useState('');
@@ -529,6 +569,52 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
               </div>
             </div>
 
+            {/* Manage Gallery Categories */}
+            <div className="rounded-2xl border border-white/10 bg-black/35 p-4 space-y-3">
+              <p className="text-xs font-bold text-[#E8C67D]">Gallery Categories ({galleryCategories.length})</p>
+              <div className="flex flex-wrap gap-2">
+                {galleryCategories.map((cat) => (
+                  <span
+                    key={cat}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F2A7C3]/35 bg-[#F2A7C3]/10 px-3 py-1 text-xs font-bold text-white"
+                  >
+                    {cat}
+                    {galleryCategories.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat)}
+                        className="rounded-full text-white/55 hover:text-rose-300 transition"
+                        title={`Delete ${cat} category`}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-12">
+                <input
+                  className="input-dark text-xs sm:col-span-9"
+                  placeholder="Add new category (e.g. Mehendi, Pre-Bridal, Hair Color, Saree Draping)"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCategory();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCategory}
+                  className="btn-primary inline-flex items-center justify-center gap-1 rounded-xl px-4 py-2 text-xs sm:col-span-3"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Category
+                </button>
+              </div>
+            </div>
+
             {/* Create New Photo */}
             <div className="rounded-2xl border border-dashed border-[#F2A7C3]/35 bg-[#F2A7C3]/5 p-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -546,7 +632,7 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
               <div className="grid gap-2.5 sm:grid-cols-12">
                 <input className="input-dark text-xs sm:col-span-5" placeholder="Caption (e.g. Bridal HD Glam - Uran)" value={newCap} onChange={(e) => setNewCap(e.target.value)} />
                 <select className="input-dark text-xs sm:col-span-3" value={newCat} onChange={(e) => setNewCat(e.target.value)}>
-                  {GALLERY_CATS.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {galleryCategories.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
                 <label className="btn-primary inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs sm:col-span-4">
                   {uploadingKey === 'new-gallery' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
@@ -601,7 +687,7 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
                           value={g.category}
                           onChange={(e) => updateGalleryItem(idx, { category: e.target.value })}
                         >
-                          {GALLERY_CATS.map((c) => <option key={c} value={c}>{c}</option>)}
+                          {galleryCategories.map((c) => <option key={c} value={c}>{c}</option>)}
                         </select>
                         <div className="flex items-center gap-1">
                           <button

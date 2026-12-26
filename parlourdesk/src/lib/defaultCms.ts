@@ -28,6 +28,7 @@ export const DEFAULT_SITE_CMS: SiteCms = {
   instagram_bio: 'Bridal Makeovers · HD & Airbrush Makeup · Hair Artistry · Uran, Navi Mumbai',
   gallery_title: 'Real Client Work & Makeovers',
   gallery_subtitle: 'Replace or upload your actual bridal, hair, facial & nail transformation photos anytime from Admin CMS.',
+  gallery_categories: ['Bridal', 'Makeup', 'Hair', 'Facial', 'Nails', 'Spa'],
   gallery: [
     {
       id: 'g-1',
@@ -132,6 +133,10 @@ export function mergeSiteCms(partial: Partial<SiteCms> | null | undefined): Site
       ...DEFAULT_SITE_CMS.sections,
       ...(partial.sections || {}),
     },
+    gallery_categories:
+      Array.isArray(partial.gallery_categories) && partial.gallery_categories.length > 0
+        ? partial.gallery_categories
+        : DEFAULT_SITE_CMS.gallery_categories,
     gallery: Array.isArray(partial.gallery) ? partial.gallery : DEFAULT_SITE_CMS.gallery,
     instagram_posts: Array.isArray(partial.instagram_posts)
       ? partial.instagram_posts

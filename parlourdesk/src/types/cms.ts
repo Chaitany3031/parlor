@@ -78,6 +78,7 @@ export interface SiteCms {
   instagram_bio: string;
   gallery_title: string;
   gallery_subtitle: string;
+  gallery_categories: string[];
   gallery: CmsGalleryItem[];
   instagram_posts: CmsInstagramPost[];
   reviews_title: string;

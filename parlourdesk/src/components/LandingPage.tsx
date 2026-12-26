@@ -54,9 +54,9 @@ export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall,
   const [lightboxImg, setLightboxImg] = useState<{ url: string; caption: string } | null>(null);
 
   const galleryCategories = useMemo(() => {
-    const s = new Set(cms.gallery.map((g) => g.category).filter(Boolean));
+    const s = new Set([...(cms.gallery_categories || []), ...cms.gallery.map((g) => g.category)].filter(Boolean));
     return ['All', ...Array.from(s)];
-  }, [cms.gallery]);
+  }, [cms.gallery, cms.gallery_categories]);
 
   const visibleGallery = useMemo(() => {
     if (galleryCat === 'All') return cms.gallery;
