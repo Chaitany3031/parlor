@@ -52,6 +52,15 @@ const FEATURE_ICONS: Array<{ value: CmsFeatureIcon; label: string }> = [
   { value: 'sparkles', label: 'Sparkles / Beauty' },
 ];
 
+const MAX_VIDEO_BYTES = 20 * 1024 * 1024; // 20 MB cap to protect Supabase free-tier storage & mobile speed
+
+function detectMediaType(fileOrUrl: File | string): 'image' | 'video' {
+  if (typeof fileOrUrl === 'string') {
+    return /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(fileOrUrl.trim()) ? 'video' : 'image';
+  }
+  return fileOrUrl.type.startsWith('video/') ? 'video' : 'image';
+}
+
 function moveItem<T>(arr: T[], idx: number, dir: -1 | 1): T[] {
   const nextIdx = idx + dir;
   if (nextIdx < 0 || nextIdx >= arr.length) return arr;
@@ -146,11 +155,18 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
 
   async function uploadAsset(file: File | undefined, folder: string, key: string, onUrl: (url: string) => void) {
     if (!file) return;
+    if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
+      onToast(
+        'error',
+        'Video is over 20 MB. Please compress it under 20 MB or add it under the Instagram tab as a Reel embed (saves bandwidth & loads faster).'
+      );
+      return;
+    }
     setUploadingKey(key);
     try {
       const url = await uploadMediaFile(file, folder);
       onUrl(url);
-      onToast('success', 'Image uploaded! Click Save & Publish Live to apply.');
+      onToast('success', `${file.type.startsWith('video/') ? 'Video' : 'Image'} uploaded! Click Save & Publish Live to apply.`);
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -161,12 +177,14 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
   // GALLERY CRUD
   async function handleAddGalleryPhoto(file: File | undefined) {
     if (!file) return;
+    const mediaType = detectMediaType(file);
     await uploadAsset(file, 'cms/gallery', 'new-gallery', (url) => {
       const item: CmsGalleryItem = {
         id: `g-${Date.now()}`,
         image_url: url,
-        caption: newCap.trim() || `${newCat} Makeover`,
+        caption: newCap.trim() || `${newCat} ${mediaType === 'video' ? 'Video' : 'Makeover'}`,
         category: newCat,
+        media_type: mediaType,
       };
       setCms((prev) => ({ ...prev, gallery: [item, ...prev.gallery] }));
       setNewCap('');
@@ -176,19 +194,21 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
   function handleAddGalleryByUrl() {
     const trimmed = newGalleryUrl.trim();
     if (!trimmed) {
-      onToast('error', 'Paste a valid image URL or upload a photo file.');
+      onToast('error', 'Paste a valid image or MP4/WebM video URL, or upload a file.');
       return;
     }
+    const mediaType = detectMediaType(trimmed);
     const item: CmsGalleryItem = {
       id: `g-${Date.now()}`,
       image_url: trimmed,
-      caption: newCap.trim() || `${newCat} Makeover`,
+      caption: newCap.trim() || `${newCat} ${mediaType === 'video' ? 'Video' : 'Makeover'}`,
       category: newCat,
+      media_type: mediaType,
     };
     setCms((prev) => ({ ...prev, gallery: [item, ...prev.gallery] }));
     setNewGalleryUrl('');
     setNewCap('');
-    onToast('success', 'Gallery photo added! Click Save & Publish Live.');
+    onToast('success', `Gallery ${mediaType} added! Click Save & Publish Live.`);
   }
 
   function updateGalleryItem(idx: number, patch: Partial<CmsGalleryItem>) {
@@ -617,18 +637,21 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
 
             {/* Create New Photo */}
             <div className="rounded-2xl border border-dashed border-[#F2A7C3]/35 bg-[#F2A7C3]/5 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-[#F2A7C3]">Add New Work Photo</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#F2A7C3]">Add New Work Photo or Short Video (≤ 20 MB)</p>
                 {cms.gallery.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setCms((p) => ({ ...p, gallery: [] }))}
                     className="text-[11px] font-semibold text-rose-300 hover:underline"
                   >
-                    Clear All Photos
+                    Clear All Media
                   </button>
                 )}
               </div>
+              <p className="text-[11px] text-white/55">
+                Tip: Upload short clips (MP4/WebM/MOV under 20 MB) directly here, or use the <strong>Instagram</strong> tab for long Reels to save storage &amp; load faster on mobile.
+              </p>
               <div className="grid gap-2.5 sm:grid-cols-12">
                 <input className="input-dark text-xs sm:col-span-5" placeholder="Caption (e.g. Bridal HD Glam - Uran)" value={newCap} onChange={(e) => setNewCap(e.target.value)} />
                 <select className="input-dark text-xs sm:col-span-3" value={newCat} onChange={(e) => setNewCat(e.target.value)}>
@@ -636,12 +659,17 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
                 </select>
                 <label className="btn-primary inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs sm:col-span-4">
                   {uploadingKey === 'new-gallery' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                  Upload Photo File
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleAddGalleryPhoto(e.target.files?.[0])} />
+                  Upload Photo / Video
+                  <input
+                    type="file"
+                    accept="image/*,video/mp4,video/webm,video/quicktime"
+                    className="hidden"
+                    onChange={(e) => handleAddGalleryPhoto(e.target.files?.[0])}
+                  />
                 </label>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-12">
-                <input className="input-dark text-xs sm:col-span-9" placeholder="Or paste direct Image URL (https://...)" value={newGalleryUrl} onChange={(e) => setNewGalleryUrl(e.target.value)} />
+                <input className="input-dark text-xs sm:col-span-9" placeholder="Or paste direct Image / MP4 / WebM URL (https://...)" value={newGalleryUrl} onChange={(e) => setNewGalleryUrl(e.target.value)} />
                 <button type="button" onClick={handleAddGalleryByUrl} className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 sm:col-span-3">
                   + Add by URL
                 </button>
@@ -652,19 +680,34 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
               <p className="py-6 text-center text-xs text-white/45">Gallery is empty. Upload photos or paste URLs above.</p>
             ) : (
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {cms.gallery.map((g, idx) => (
+                {cms.gallery.map((g, idx) => {
+                  const isVideo = g.media_type === 'video' || detectMediaType(g.image_url) === 'video';
+                  return (
                   <div key={g.id} className="overflow-hidden rounded-2xl border border-white/10 bg-black/35 flex flex-col">
                     <div className="relative h-36 bg-black/50">
-                      <img src={g.image_url} alt={g.caption} className="h-full w-full object-cover" />
+                      {isVideo ? (
+                        <video src={g.image_url} controls muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      ) : (
+                        <img src={g.image_url} alt={g.caption} className="h-full w-full object-cover" />
+                      )}
+                      {isVideo && (
+                        <span className="absolute left-2 top-2 rounded bg-[#0B090C]/85 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#F2A7C3]">
+                          Video
+                        </span>
+                      )}
                       <label className="absolute bottom-2 right-2 cursor-pointer rounded-lg bg-[#0B090C]/85 px-2.5 py-1 text-[10px] font-bold text-[#E8C67D] border border-white/15 hover:bg-black">
                         {uploadingKey === g.id ? 'Uploading...' : 'Replace'}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,video/mp4,video/webm,video/quicktime"
                           className="hidden"
-                          onChange={(e) =>
-                            uploadAsset(e.target.files?.[0], 'cms/gallery', g.id, (url) => updateGalleryItem(idx, { image_url: url }))
-                          }
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            void uploadAsset(f, 'cms/gallery', g.id, (url) =>
+                              updateGalleryItem(idx, { image_url: url, media_type: detectMediaType(f) })
+                            );
+                          }}
                         />
                       </label>
                     </div>
@@ -677,9 +720,11 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
                       />
                       <input
                         className="input-dark py-1 text-[10px] font-mono text-white/70"
-                        placeholder="Image URL"
+                        placeholder="Media URL"
                         value={g.image_url}
-                        onChange={(e) => updateGalleryItem(idx, { image_url: e.target.value })}
+                        onChange={(e) =>
+                          updateGalleryItem(idx, { image_url: e.target.value, media_type: detectMediaType(e.target.value) })
+                        }
                       />
                       <div className="flex items-center justify-between gap-2">
                         <select
@@ -712,7 +757,7 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
                             type="button"
                             onClick={() => setCms((p) => ({ ...p, gallery: p.gallery.filter((x) => x.id !== g.id) }))}
                             className="rounded-lg bg-rose-500/15 p-1.5 text-rose-300 hover:bg-rose-500/25"
-                            title="Delete photo"
+                            title="Delete media"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -720,7 +765,8 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

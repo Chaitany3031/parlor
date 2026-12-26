@@ -20,6 +20,7 @@ import {
   Instagram,
   ExternalLink,
   X,
+  Play,
 } from 'lucide-react';
 import { SAAS_PLANS } from '../lib/config';
 import { buildWhatsAppUrl, formatINR } from '../lib/format';
@@ -48,10 +49,14 @@ interface LandingPageProps {
   onInstallApp: () => void;
 }
 
+function isGalleryVideo(item: { image_url: string; media_type?: 'image' | 'video' }): boolean {
+  return item.media_type === 'video' || /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(item.image_url.trim());
+}
+
 export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall, onInstallApp }: LandingPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [galleryCat, setGalleryCat] = useState('All');
-  const [lightboxImg, setLightboxImg] = useState<{ url: string; caption: string } | null>(null);
+  const [lightboxItem, setLightboxItem] = useState<{ url: string; caption: string; isVideo: boolean } | null>(null);
 
   const galleryCategories = useMemo(() => {
     const s = new Set([...(cms.gallery_categories || []), ...cms.gallery.map((g) => g.category)].filter(Boolean));
@@ -215,23 +220,41 @@ export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall,
           <div className="lg:col-span-5 space-y-4 animate-fade-up">
             {cms.gallery.length >= 2 && (
               <div className="grid grid-cols-2 gap-3">
-                {cms.gallery.slice(0, 2).map((item) => (
+                {cms.gallery.slice(0, 2).map((item) => {
+                  const vid = isGalleryVideo(item);
+                  return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setLightboxImg({ url: item.image_url, caption: item.caption })}
-                    className="group relative h-44 overflow-hidden rounded-3xl border border-white/12"
+                    onClick={() => setLightboxItem({ url: item.image_url, caption: item.caption, isVideo: vid })}
+                    className="group relative h-44 overflow-hidden rounded-3xl border border-white/12 bg-black/50"
                   >
-                    <img
-                      src={item.image_url}
-                      alt={item.caption}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
+                    {vid ? (
+                      <video
+                        src={item.image_url}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={item.image_url}
+                        alt={item.caption}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    )}
+                    {vid && (
+                      <span className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/75 text-[#F2A7C3]">
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                      </span>
+                    )}
                     <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-3 py-2 text-left text-[11px] font-semibold text-white">
                       {item.caption}
                     </span>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -290,18 +313,35 @@ export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall,
           </div>
 
           <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleGallery.map((item) => (
+            {visibleGallery.map((item) => {
+              const vid = isGalleryVideo(item);
+              return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setLightboxImg({ url: item.image_url, caption: item.caption })}
+                onClick={() => setLightboxItem({ url: item.image_url, caption: item.caption, isVideo: vid })}
                 className="group relative h-64 overflow-hidden rounded-3xl border border-white/10 bg-black/40 text-left"
               >
-                <img
-                  src={item.image_url}
-                  alt={item.caption}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
+                {vid ? (
+                  <video
+                    src={item.image_url}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={item.image_url}
+                    alt={item.caption}
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                )}
+                {vid && (
+                  <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-bold uppercase text-[#F2A7C3] border border-[#F2A7C3]/35">
+                    <Play className="h-3 w-3 fill-current" /> Video
+                  </span>
+                )}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-4">
                   <span className="inline-block rounded-full bg-[#F2A7C3]/25 px-2 py-0.5 text-[10px] font-bold uppercase text-[#F2A7C3]">
                     {item.category}
@@ -309,7 +349,8 @@ export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall,
                   <p className="mt-1 text-sm font-bold text-white">{item.caption}</p>
                 </div>
               </button>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -621,21 +662,31 @@ export function LandingPage({ cms, onStartTrial, onLogin, onExplore, canInstall,
         </div>
       </footer>
 
-      {/* Lightbox Zoom Modal */}
-      {lightboxImg && (
+      {/* Lightbox Zoom Modal (Photos & Videos) */}
+      {lightboxItem && (
         <div
-          onClick={() => setLightboxImg(null)}
+          onClick={() => setLightboxItem(null)}
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
         >
           <div onClick={(e) => e.stopPropagation()} className="relative max-w-3xl w-full">
             <button
-              onClick={() => setLightboxImg(null)}
+              onClick={() => setLightboxItem(null)}
               className="absolute -top-11 right-0 rounded-xl bg-white/10 p-2 text-white hover:bg-white/20"
             >
               <X className="h-5 w-5" />
             </button>
-            <img src={lightboxImg.url} alt={lightboxImg.caption} className="max-h-[80vh] w-full rounded-2xl object-contain" />
-            <p className="mt-3 text-center text-sm font-semibold text-white/85">{lightboxImg.caption}</p>
+            {lightboxItem.isVideo ? (
+              <video
+                src={lightboxItem.url}
+                controls
+                autoPlay
+                playsInline
+                className="max-h-[80vh] w-full rounded-2xl bg-black object-contain"
+              />
+            ) : (
+              <img src={lightboxItem.url} alt={lightboxItem.caption} className="max-h-[80vh] w-full rounded-2xl object-contain" />
+            )}
+            <p className="mt-3 text-center text-sm font-semibold text-white/85">{lightboxItem.caption}</p>
           </div>
         </div>
       )}

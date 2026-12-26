@@ -3,6 +3,7 @@ export interface CmsGalleryItem {
   image_url: string;
   caption: string;
   category: string;
+  media_type?: 'image' | 'video';
 }
 
 export interface CmsInstagramPost {
