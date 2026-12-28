@@ -14,7 +14,7 @@ import {
 import { PublicSalonCard } from '../../types';
 import { SERVICE_CATEGORIES } from '../../lib/config';
 import { formatINR } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface ExploreSalonsProps {
   onBack: () => void;
@@ -40,7 +40,7 @@ export function ExploreSalons({ onBack, onOpenSalon, onOpenAuth }: ExploreSalons
       if (rpcErr) throw rpcErr;
       setSalons((data as PublicSalonCard[]) || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load salons. Ensure latest SQL script was run.');
+      setError(getErrorMessage(err, 'Unable to load salons. Please try again.'));
     } finally {
       setLoading(false);
     }

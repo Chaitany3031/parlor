@@ -39,7 +39,7 @@ import {
 } from '../../types';
 import { SAAS_PLANS } from '../../lib/config';
 import { formatDateDDMMYYYY, formatINR } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { ConfirmModal } from '../ConfirmModal';
 import { SiteCmsEditor } from './SiteCmsEditor';
@@ -96,6 +96,10 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       ]);
 
       if (salonsRes.error) throw salonsRes.error;
+      if (statsRes.error) onToast('error', `Stats warning: ${getErrorMessage(statsRes.error)}`);
+      if (reqRes.error) onToast('error', `Payment requests warning: ${getErrorMessage(reqRes.error)}`);
+      if (setRes.error) onToast('error', `Platform settings warning: ${getErrorMessage(setRes.error)}`);
+      if (adminRes.error) onToast('error', `Admin list warning: ${getErrorMessage(adminRes.error)}`);
       setSalons((salonsRes.data as Salon[]) || []);
       setStats((statsRes.data as AdminSalonStat[]) || []);
       setRequests((reqRes.data as PaymentRequest[]) || []);
@@ -110,7 +114,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         setSupportEmail(s.support_email || '');
       }
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to load admin data.');
+      onToast('error', getErrorMessage(err, 'Failed to load admin data.'));
     } finally {
       setLoading(false);
     }
@@ -150,7 +154,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       );
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to toggle global feature.');
+      onToast('error', getErrorMessage(err, 'Failed to toggle global feature.'));
     } finally {
       setBusyId(null);
     }
@@ -174,7 +178,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       );
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to update subscription mode.');
+      onToast('error', getErrorMessage(err, 'Failed to update subscription mode.'));
     } finally {
       setBusyId(null);
     }
@@ -197,7 +201,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       );
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to toggle salon payment feature.');
+      onToast('error', getErrorMessage(err, 'Failed to toggle salon payment feature.'));
     } finally {
       setBusyId(null);
     }
@@ -233,7 +237,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       onToast('success', `${salon.salon_name} activated for 30 days!`);
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Activation failed.');
+      onToast('error', getErrorMessage(err, 'Activation failed.'));
     } finally {
       setBusyId(null);
     }
@@ -247,7 +251,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       onToast('success', `${salon.salon_name} trial extended by +7 days.`);
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Trial extension failed.');
+      onToast('error', getErrorMessage(err, 'Trial extension failed.'));
     } finally {
       setBusyId(null);
     }
@@ -268,7 +272,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       setSuspendReason('');
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Suspension failed.');
+      onToast('error', getErrorMessage(err, 'Suspension failed.'));
     } finally {
       setBusyId(null);
     }
@@ -286,7 +290,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       onToast('success', `${salon.salon_name} unsuspended!`);
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Unsuspend failed.');
+      onToast('error', getErrorMessage(err, 'Unsuspend failed.'));
     } finally {
       setBusyId(null);
     }
@@ -302,7 +306,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       setDeleteTarget(null);
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Permanent delete failed.');
+      onToast('error', getErrorMessage(err, 'Permanent delete failed.'));
     } finally {
       setBusyId(null);
     }
@@ -316,7 +320,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       onToast('success', 'Payment approved & salon activated for 30 days!');
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Approval failed.');
+      onToast('error', getErrorMessage(err, 'Approval failed.'));
     } finally {
       setBusyId(null);
     }
@@ -333,7 +337,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       onToast('info', 'Payment request rejected.');
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Reject failed.');
+      onToast('error', getErrorMessage(err, 'Reject failed.'));
     } finally {
       setBusyId(null);
     }
@@ -343,20 +347,22 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
     e.preventDefault();
     setSavingSettings(true);
     try {
-      const { error } = await supabase.from('salon_platform_settings').upsert({
-        id: 1,
+      const payload = {
         platform_name: settings?.platform_name || 'ParlourDesk',
         razorpay_link_499: link499.trim(),
         razorpay_link_999: link999.trim(),
         support_phone: supportPhone.trim(),
         support_email: supportEmail.trim(),
         updated_at: new Date().toISOString(),
-      });
+      };
+      const { error } = settings?.id
+        ? await supabase.from('salon_platform_settings').update(payload).eq('id', 1)
+        : await supabase.from('salon_platform_settings').upsert({ id: 1, ...payload });
       if (error) throw error;
       onToast('success', 'Platform payment links & support settings saved!');
       await loadAll();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Save failed.');
+      onToast('error', getErrorMessage(err, 'Save failed.'));
     } finally {
       setSavingSettings(false);
     }
@@ -457,8 +463,8 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
           <SiteCmsEditor
             initialCms={mergeSiteCms(settings?.site_cms as Partial<SiteCms> | null)}
             onCmsSaved={(cms) => {
+              setSettings((prev) => (prev ? { ...prev, site_cms: cms as unknown as Record<string, unknown> } : prev));
               onCmsUpdated(cms);
-              void loadAll();
             }}
             onToast={onToast}
           />

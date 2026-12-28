@@ -4,7 +4,7 @@ import { PlatformSettings, Salon, ServicePackage } from '../../types';
 import { DEFAULT_PLAN_PRICES } from '../../lib/config';
 import { DEMO_STYLISTS, buildDemoClients } from '../../lib/seedData';
 import { generateReceiptNo, todayISO, addDaysISO } from '../../lib/format';
-import { supabase, uploadMediaFile } from '../../lib/supabase';
+import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
 
 interface SettingsViewProps {
   salon: Salon;
@@ -59,7 +59,7 @@ export function SettingsView({
       setPayQrUrl(url);
       onToast('success', 'QR Scanner photo uploaded! Click Save Settings to apply.');
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'QR upload failed.');
+      onToast('error', getErrorMessage(err, 'QR upload failed.'));
     } finally {
       setUploadingQr(false);
     }
@@ -73,7 +73,7 @@ export function SettingsView({
       setLogoUrl(url);
       onToast('success', 'Logo uploaded! Click Save Settings to apply.');
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Logo upload failed.');
+      onToast('error', getErrorMessage(err, 'Logo upload failed.'));
     } finally {
       setUploading(false);
     }
@@ -109,7 +109,7 @@ export function SettingsView({
       onToast('success', 'Salon settings saved!');
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to save settings.');
+      onToast('error', getErrorMessage(err, 'Failed to save settings.'));
     } finally {
       setSaving(false);
     }
@@ -156,7 +156,8 @@ export function SettingsView({
           },
         ];
       });
-      await supabase.from('salon_payments').insert(demoPayments);
+      const { error: payErr } = await supabase.from('salon_payments').insert(demoPayments);
+      if (payErr) throw payErr;
 
       // 4. Recent visits
       const demoVisits = (createdClients || []).slice(0, 8).map((c, idx) => ({
@@ -166,7 +167,8 @@ export function SettingsView({
         checked_in_at: new Date(Date.now() - idx * 1000 * 60 * 60 * 18).toISOString(),
         is_demo: true,
       }));
-      await supabase.from('salon_visits').insert(demoVisits);
+      const { error: visErr } = await supabase.from('salon_visits').insert(demoVisits);
+      if (visErr) throw visErr;
 
       // 5. Today & upcoming demo appointments
       const today = todayISO();
@@ -187,19 +189,21 @@ export function SettingsView({
         notes: 'Demo booking',
         is_demo: true,
       }));
-      await supabase.from('salon_appointments').insert(demoApts);
+      const { error: aptErr } = await supabase.from('salon_appointments').insert(demoApts);
+      if (aptErr) throw aptErr;
 
       // 6. Demo customer reviews (ported from Angels Parlor project)
-      await supabase.from('salon_reviews').insert([
+      const { error: revErr } = await supabase.from('salon_reviews').insert([
         { salon_id: salon.id, reviewer_name: 'Ananya Sharma', rating: 5.0, review_text: 'Absolutely heavenly experience! The staff are true artists. My hair never looked this shiny and vibrant.', is_demo: true },
         { salon_id: salon.id, reviewer_name: 'Pooja Varma', rating: 5.0, review_text: 'The Hydra-Luxe Gold Facial left my skin glowing for days. Spotless hygiene and very professional.', is_demo: true },
         { salon_id: salon.id, reviewer_name: 'Rohan Kulkarni', rating: 4.5, review_text: 'Super sleek vibe and minimal waiting time. Booked online smoothly!', is_demo: true },
       ]);
+      if (revErr) throw revErr;
 
       onToast('success', 'Loaded 15 demo clients, 2 stylists, 6-month payments, visits, appointments & reviews!');
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to load demo data.');
+      onToast('error', getErrorMessage(err, 'Failed to load demo data.'));
     } finally {
       setDemoBusy(false);
     }
@@ -208,16 +212,20 @@ export function SettingsView({
   async function handleClearDemo() {
     setDemoBusy(true);
     try {
-      await supabase.from('salon_reviews').delete().eq('salon_id', salon.id).eq('is_demo', true);
-      await supabase.from('salon_appointments').delete().eq('salon_id', salon.id).eq('is_demo', true);
-      await supabase.from('salon_visits').delete().eq('salon_id', salon.id).eq('is_demo', true);
-      await supabase.from('salon_payments').delete().eq('salon_id', salon.id).eq('is_demo', true);
-      await supabase.from('clients').delete().eq('salon_id', salon.id).eq('is_demo', true);
-      await supabase.from('stylists').delete().eq('salon_id', salon.id).eq('is_demo', true);
+      const results = await Promise.all([
+        supabase.from('salon_reviews').delete().eq('salon_id', salon.id).eq('is_demo', true),
+        supabase.from('salon_appointments').delete().eq('salon_id', salon.id).eq('is_demo', true),
+        supabase.from('salon_visits').delete().eq('salon_id', salon.id).eq('is_demo', true),
+        supabase.from('salon_payments').delete().eq('salon_id', salon.id).eq('is_demo', true),
+        supabase.from('clients').delete().eq('salon_id', salon.id).eq('is_demo', true),
+        supabase.from('stylists').delete().eq('salon_id', salon.id).eq('is_demo', true),
+      ]);
+      const err = results.find((r) => r.error)?.error;
+      if (err) throw err;
       onToast('success', 'All demo rows removed cleanly!');
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to clear demo data.');
+      onToast('error', getErrorMessage(err, 'Failed to clear demo data.'));
     } finally {
       setDemoBusy(false);
     }

@@ -10,7 +10,7 @@ import {
   EyeOff,
   Download,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { getErrorMessage, supabase } from '../lib/supabase';
 import { DEFAULT_ADMIN_HINT_EMAIL, DEFAULT_PLAN_PRICES, SAAS_PLANS } from '../lib/config';
 import { DEFAULT_CARE_PACKAGES, SIGNATURE_SERVICES } from '../lib/seedData';
 import { cleanIndianPhone, formatINR, generateSalonCode } from '../lib/format';
@@ -74,7 +74,7 @@ export function AuthPage({
       onToast('success', 'Welcome back!');
       await onOwnerAuthSuccess();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Login failed. Check your credentials.');
+      onToast('error', getErrorMessage(err, 'Login failed. Check your credentials.'));
     } finally {
       setLoading(false);
     }
@@ -127,57 +127,73 @@ export function AuthPage({
         return;
       }
 
-      const code = generateSalonCode(salonName.trim());
-      const trialEnds = new Date();
-      trialEnds.setDate(trialEnds.getDate() + 14);
+      // Retry salon code up to 3 times on rare unique collision (23505)
+      let createdSalon: { id: string; salon_code: string } | null = null;
+      let code = '';
+      let lastSalonErr: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        code = generateSalonCode(salonName.trim());
+        const trialEnds = new Date();
+        trialEnds.setDate(trialEnds.getDate() + 14);
+        const { data: row, error: salonErr } = await supabase
+          .from('salons')
+          .insert({
+            owner_id: authData.user.id,
+            owner_name: ownerName.trim(),
+            salon_name: salonName.trim(),
+            city: city.trim() || 'Uran, Navi Mumbai',
+            address: address.trim(),
+            phone: cleanPhone,
+            email: email.trim().toLowerCase(),
+            plan,
+            status: 'trial',
+            trial_ends_at: trialEnds.toISOString(),
+            salon_code: code,
+            plan_prices: DEFAULT_PLAN_PRICES,
+          })
+          .select('id, salon_code')
+          .single();
+        if (!salonErr && row) {
+          createdSalon = row;
+          lastSalonErr = null;
+          break;
+        }
+        lastSalonErr = salonErr;
+        if ((salonErr as { code?: string } | null)?.code !== '23505') break;
+      }
 
-      const { data: createdSalon, error: salonErr } = await supabase
-        .from('salons')
-        .insert({
-          owner_id: authData.user.id,
-          owner_name: ownerName.trim(),
-          salon_name: salonName.trim(),
-          city: city.trim() || 'Uran, Navi Mumbai',
-          address: address.trim(),
-          phone: cleanPhone,
-          email: email.trim().toLowerCase(),
-          plan,
-          status: 'trial',
-          trial_ends_at: trialEnds.toISOString(),
-          salon_code: code,
-          plan_prices: DEFAULT_PLAN_PRICES,
-        })
-        .select('*')
-        .single();
-
-      if (salonErr) throw salonErr;
+      if (lastSalonErr || !createdSalon) throw lastSalonErr || new Error('Could not create salon profile.');
 
       // Seed 3 starter care packages & starter salon service catalog
-      await supabase.from('service_packages').insert(
-        DEFAULT_CARE_PACKAGES.map((pkg) => ({
-          salon_id: createdSalon.id,
-          name: pkg.name,
-          category: pkg.category,
-          description: pkg.description,
-          duration_label: pkg.duration_label,
-          price: pkg.price,
-          schedule: pkg.schedule,
-          is_demo: false,
-        }))
-      );
-
-      await supabase.from('salon_services').insert(
-        SIGNATURE_SERVICES.map((svc) => ({
-          salon_id: createdSalon.id,
-          ...svc,
-          is_demo: false,
-        }))
-      );
+      const [pkgSeed, svcSeed] = await Promise.all([
+        supabase.from('service_packages').insert(
+          DEFAULT_CARE_PACKAGES.map((pkg) => ({
+            salon_id: createdSalon.id,
+            name: pkg.name,
+            category: pkg.category,
+            description: pkg.description,
+            duration_label: pkg.duration_label,
+            price: pkg.price,
+            schedule: pkg.schedule,
+            is_demo: false,
+          }))
+        ),
+        supabase.from('salon_services').insert(
+          SIGNATURE_SERVICES.map((svc) => ({
+            salon_id: createdSalon.id,
+            ...svc,
+            is_demo: false,
+          }))
+        ),
+      ]);
+      if (pkgSeed.error || svcSeed.error) {
+        onToast('info', 'Salon created! You can load starter services/plans inside Services & Care Plans tabs.');
+      }
 
       onToast('success', `Welcome! Your 14-day free trial is live. Salon Code: ${code}`);
       await onOwnerAuthSuccess();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Sign-up failed.');
+      onToast('error', getErrorMessage(err, 'Sign-up failed.'));
     } finally {
       setLoading(false);
     }
@@ -206,7 +222,7 @@ export function AuthPage({
       onToast('success', `Welcome back, ${result.client.name}!`);
       onClientPortalSuccess(result);
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Could not open Client App.');
+      onToast('error', getErrorMessage(err, 'Could not open Client App.'));
     } finally {
       setLoading(false);
     }

@@ -3,7 +3,7 @@ import { Sparkles, Edit3, Plus, Trash2, X } from 'lucide-react';
 import { CareStep, Salon, ServicePackage } from '../../types';
 import { DEFAULT_CARE_PACKAGES } from '../../lib/seedData';
 import { formatINR } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface PackagesViewProps {
   salon: Salon;
@@ -91,7 +91,7 @@ export function PackagesView({ salon, packages, onRefresh, onToast }: PackagesVi
       setModalOpen(false);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Save failed.');
+      onToast('error', getErrorMessage(err, 'Save failed.'));
     } finally {
       setSaving(false);
     }

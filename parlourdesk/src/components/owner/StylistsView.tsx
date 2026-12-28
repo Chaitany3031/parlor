@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Plus, Edit3, Trash2, Phone, Users, X, Scissors } from 'lucide-react';
 import { Client, Salon, Stylist } from '../../types';
 import { cleanIndianPhone } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface StylistsViewProps {
   salon: Salon;
@@ -67,7 +67,7 @@ export function StylistsView({ salon, stylists, clients, onRefresh, onToast }: S
       setModalOpen(false);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Could not save stylist.');
+      onToast('error', getErrorMessage(err, 'Could not save stylist.'));
     } finally {
       setSaving(false);
     }

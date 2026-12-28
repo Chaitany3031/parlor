@@ -4,7 +4,7 @@ import { Salon, SalonService } from '../../types';
 import { SERVICE_CATEGORIES } from '../../lib/config';
 import { SIGNATURE_SERVICES } from '../../lib/seedData';
 import { formatINR } from '../../lib/format';
-import { supabase, uploadMediaFile } from '../../lib/supabase';
+import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
 
 interface ServicesViewProps {
   salon: Salon;
@@ -66,7 +66,7 @@ export function ServicesView({ salon, services, onRefresh, onToast }: ServicesVi
       setImageUrl(url);
       onToast('success', 'Service image uploaded.');
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Upload failed.');
+      onToast('error', getErrorMessage(err, 'Upload failed.'));
     } finally {
       setUploading(false);
     }
@@ -102,7 +102,7 @@ export function ServicesView({ salon, services, onRefresh, onToast }: ServicesVi
       setModalOpen(false);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Could not save service.');
+      onToast('error', getErrorMessage(err, 'Could not save service.'));
     } finally {
       setSaving(false);
     }
@@ -136,7 +136,7 @@ export function ServicesView({ salon, services, onRefresh, onToast }: ServicesVi
       onToast('success', `Loaded ${toInsert.length} signature salon services!`);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to load preset.');
+      onToast('error', getErrorMessage(err, 'Failed to load preset.'));
     } finally {
       setLoadingPreset(false);
     }

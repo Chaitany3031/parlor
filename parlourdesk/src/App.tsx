@@ -18,7 +18,7 @@ import {
   Stylist,
   SaasPlan,
 } from './types';
-import { isMissingTableError, supabase } from './lib/supabase';
+import { getErrorMessage, isMissingTableError, supabase } from './lib/supabase';
 import { SiteCms } from './types/cms';
 import { DEFAULT_SITE_CMS, mergeSiteCms } from './lib/defaultCms';
 import { applySiteMeta } from './lib/applySiteMeta';
@@ -106,9 +106,10 @@ export function App() {
   const onToast = useCallback((type: ToastType, message: string) => {
     const id = ++toastId.current;
     setToasts((prev) => [...prev, { id, type, message }]);
+    const duration = type === 'error' ? 7500 : 4500;
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, duration);
   }, []);
 
   const loadSalonData = useCallback(async (salonId: string) => {
@@ -140,6 +141,22 @@ export function App() {
       supabase.from('salons').select('*').eq('id', salonId).maybeSingle(),
     ]);
 
+    const firstErr =
+      salonRes.error ||
+      clientsRes.error ||
+      stylistsRes.error ||
+      pkgRes.error ||
+      svcRes.error ||
+      aptRes.error ||
+      payRes.error ||
+      visRes.error ||
+      notifRes.error ||
+      revRes.error ||
+      reqRes.error;
+    if (firstErr) {
+      onToast('error', `Sync warning: ${getErrorMessage(firstErr)}`);
+    }
+
     if (salonRes.data) setSalon(salonRes.data as Salon);
     setClients((clientsRes.data as Client[]) || []);
     setStylists((stylistsRes.data as Stylist[]) || []);
@@ -152,7 +169,7 @@ export function App() {
     setReviews((revRes.data as SalonReview[]) || []);
     setPaymentRequests((reqRes.data as PaymentRequest[]) || []);
     if (setRes.data) setPlatformSettings(setRes.data as PlatformSettings);
-  }, []);
+  }, [onToast]);
 
   const refreshOwnerWorkspace = useCallback(async () => {
     if (!salon) return;
@@ -286,7 +303,7 @@ export function App() {
       }
       await resolveAuthenticatedUser();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to reach Supabase.';
+      const msg = getErrorMessage(err, 'Unable to reach Supabase.');
       setSetupError(msg);
       setRoute('setup');
     } finally {
@@ -297,6 +314,20 @@ export function App() {
   useEffect(() => {
     void checkDatabaseAndBoot();
   }, [checkDatabaseAndBoot]);
+
+  // Keep UI clean if session expires or user signs out in another tab
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' && !session) {
+        setSalon(null);
+        setUserEmail('');
+        setRoute((prev) => (prev === 'owner' || prev === 'admin' ? 'landing' : prev));
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const onPop = () => {
@@ -449,6 +480,9 @@ export function App() {
           onSignOut={() => void handleSignOut()}
           onCmsUpdated={(updated) => {
             setSiteCms(updated);
+            setPlatformSettings((prev) =>
+              prev ? { ...prev, site_cms: updated as unknown as Record<string, unknown> } : prev
+            );
             applySiteMeta(updated);
           }}
           onToast={onToast}

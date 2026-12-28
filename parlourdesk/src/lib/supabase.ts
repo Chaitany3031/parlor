@@ -16,11 +16,33 @@ export function isMissingTableError(error: { code?: string; message?: string } |
   return (
     code === 'PGRST205' ||
     code === '42P01' ||
-    code === 'PGRST202' ||
     msg.includes('could not find the table') ||
-    msg.includes('does not exist') ||
-    msg.includes('schema cache')
+    (msg.includes('relation') && msg.includes('does not exist'))
   );
+}
+
+/**
+ * Extracts a clear, human-readable message from ANY error shape —
+ * including Supabase PostgREST plain objects ({ message, code, details, hint }),
+ * Auth errors, standard Error instances, and strings.
+ */
+export function getErrorMessage(err: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (!err) return fallback;
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === 'object') {
+    const e = err as { message?: string; details?: string; hint?: string; code?: string };
+    const parts: string[] = [];
+    if (e.message && typeof e.message === 'string') parts.push(e.message);
+    if (e.hint && typeof e.hint === 'string') parts.push(e.hint);
+    else if (e.details && typeof e.details === 'string' && e.details !== e.message) parts.push(e.details);
+    if (parts.length > 0) {
+      const prefix = e.code ? `[${e.code}] ` : '';
+      return `${prefix}${parts.join(' — ')}`;
+    }
+    if (e.code) return `Database error (${e.code})`;
+  }
+  return fallback;
 }
 
 export async function uploadMediaFile(file: File, folder: string): Promise<string> {

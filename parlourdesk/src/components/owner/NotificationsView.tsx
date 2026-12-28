@@ -1,7 +1,7 @@
 import { Bell, CheckCheck, Star, Trash2, CalendarCheck, Share2 } from 'lucide-react';
 import { OwnerTab, Salon, SalonNotification, SalonReview } from '../../types';
 import { formatDateTime, formatDateDDMMYYYY } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface NotificationsViewProps {
   salon: Salon;
@@ -38,7 +38,11 @@ export function NotificationsView({
   }
 
   async function markOneRead(id: string) {
-    await supabase.from('salon_notifications').update({ is_read: true }).eq('id', id);
+    const { error } = await supabase.from('salon_notifications').update({ is_read: true }).eq('id', id);
+    if (error) {
+      onToast('error', getErrorMessage(error, 'Could not mark alert as read.'));
+      return;
+    }
     await onRefresh();
   }
 

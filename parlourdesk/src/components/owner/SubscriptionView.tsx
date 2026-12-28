@@ -3,7 +3,7 @@ import { CreditCard, ExternalLink, CheckCircle2, Clock, Sparkles } from 'lucide-
 import { PaymentRequest, PlatformSettings, SaasPlan, Salon } from '../../types';
 import { SAAS_PLANS } from '../../lib/config';
 import { daysUntil, formatDateDDMMYYYY, formatINR } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface SubscriptionViewProps {
   salon: Salon;
@@ -36,7 +36,7 @@ export function SubscriptionView({ salon, settings, requests, onRefresh, onToast
       onToast('success', 'Payment request submitted! Admin will activate your plan shortly.');
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to submit request.');
+      onToast('error', getErrorMessage(err, 'Failed to submit request.'));
     } finally {
       setSubmitting(null);
     }

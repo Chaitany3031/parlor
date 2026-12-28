@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Delete, ArrowLeft, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
 import { Client, Salon } from '../../types';
 import { cleanIndianPhone, daysUntil, formatINR, getInitials } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface CheckinDeskProps {
   salon: Salon;
@@ -15,6 +15,7 @@ type ResultState =
   | { type: 'welcome'; client: Client; daysLeft: number }
   | { type: 'expired'; client: Client }
   | { type: 'not_found'; phone: string }
+  | { type: 'error'; message: string }
   | null;
 
 export function CheckinDesk({ salon, clients, onBack, onRefresh }: CheckinDeskProps) {
@@ -50,12 +51,17 @@ export function CheckinDesk({ salon, clients, onBack, onRefresh }: CheckinDeskPr
       return;
     }
 
-    await supabase.from('salon_visits').insert({
+    const { error: visitErr } = await supabase.from('salon_visits').insert({
       salon_id: salon.id,
       client_id: found.id,
       service_note: `${found.plan} Visit Check-in`,
       is_demo: false,
     });
+    if (visitErr) {
+      setResult({ type: 'error', message: getErrorMessage(visitErr, 'Could not save check-in. Please retry.') });
+      setChecking(false);
+      return;
+    }
     setResult({ type: 'welcome', client: found, daysLeft: left });
     setChecking(false);
     void onRefresh();
@@ -122,6 +128,15 @@ export function CheckinDesk({ salon, clients, onBack, onRefresh }: CheckinDeskPr
               +91 {result.phone} is not registered at {salon.salon_name}. Please contact the front desk.
             </p>
             <p className="mt-6 text-xs text-white/55">Tap anywhere to reset</p>
+          </div>
+        )}
+
+        {result.type === 'error' && (
+          <div className="animate-fade-up max-w-md">
+            <AlertTriangle className="mx-auto h-20 w-20 text-rose-400" />
+            <h1 className="mt-4 font-display text-3xl font-bold text-white">Check-in Not Saved</h1>
+            <p className="mt-2 text-sm text-rose-200 break-words">{result.message}</p>
+            <p className="mt-6 text-xs text-white/55">Tap anywhere to try again</p>
           </div>
         )}
       </div>

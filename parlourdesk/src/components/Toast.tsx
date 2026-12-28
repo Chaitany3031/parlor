@@ -33,7 +33,7 @@ export function ToastContainer({
           {toast.type === 'success' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />}
           {toast.type === 'error' && <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />}
           {toast.type === 'info' && <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#F2A7C3]" />}
-          <span className="flex-1 leading-snug">{toast.message}</span>
+          <span className="flex-1 break-words leading-snug">{toast.message}</span>
           <button
             onClick={() => onDismiss(toast.id)}
             className="text-white/50 hover:text-white transition"

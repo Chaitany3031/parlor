@@ -1520,11 +1520,12 @@ begin
     raise exception 'Unauthorized: Super Admin access required.';
   end if;
 
-  update public.salon_platform_settings
-  set
-    site_cms = coalesce(p_cms, '{}'::jsonb),
-    updated_at = now()
-  where id = 1;
+  insert into public.salon_platform_settings (id, platform_name, support_phone, support_email, site_cms, updated_at)
+  values (1, 'ParlourDesk', '9029378234', 'admin@parlourdesk.in', coalesce(p_cms, '{}'::jsonb), now())
+  on conflict (id) do update
+    set
+      site_cms = excluded.site_cms,
+      updated_at = now();
 end;
 $$;
 

@@ -23,7 +23,7 @@ import {
   formatINR,
   todayISO,
 } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 import { SalonPaymentCard } from '../SalonPaymentCard';
 
 interface PublicSalonDetailProps {
@@ -82,7 +82,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
       }
       setData(parsed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load salon details.');
+      setError(getErrorMessage(err, 'Could not load salon details.'));
     } finally {
       setLoading(false);
     }
@@ -174,7 +174,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
       onToast('success', 'Appointment requested! The salon has been notified.');
       await loadDetail();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Booking failed.');
+      onToast('error', getErrorMessage(err, 'Booking failed.'));
     } finally {
       setBookingBusy(false);
     }
@@ -203,7 +203,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
       onToast('success', 'Thank you! Your review is live.');
       await loadDetail();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Could not post review.');
+      onToast('error', getErrorMessage(err, 'Could not post review.'));
     } finally {
       setReviewBusy(false);
     }

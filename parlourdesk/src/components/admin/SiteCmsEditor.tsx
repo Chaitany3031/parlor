@@ -28,7 +28,7 @@ import {
   SiteCms,
 } from '../../types/cms';
 import { DEFAULT_SITE_CMS, getInstagramEmbedUrl } from '../../lib/defaultCms';
-import { supabase, uploadMediaFile } from '../../lib/supabase';
+import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
 import { applySiteMeta } from '../../lib/applySiteMeta';
 
 interface SiteCmsEditorProps {
@@ -140,14 +140,50 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
   async function saveCms() {
     setSaving(true);
     try {
-      const { error } = await supabase.rpc('update_site_cms', { p_cms: cms });
-      if (error) throw error;
+      // Ensure auth session is fresh before saving
+      const { error: sessionErr } = await supabase.auth.getSession();
+      if (sessionErr) throw sessionErr;
+
+      let saveErr: { code?: string; message?: string; details?: string; hint?: string } | null = null;
+      const rpcRes = await supabase.rpc('update_site_cms', { p_cms: cms });
+      saveErr = rpcRes.error;
+
+      // Fallback to direct RLS-protected update if PostgREST RPC schema cache is stale
+      if (saveErr) {
+        const directRes = await supabase
+          .from('salon_platform_settings')
+          .update({
+            site_cms: cms,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', 1);
+        if (!directRes.error) {
+          saveErr = null;
+        } else {
+          // If row id=1 somehow missing, try upsert
+          const upsertRes = await supabase
+            .from('salon_platform_settings')
+            .upsert({
+              id: 1,
+              site_cms: cms,
+              updated_at: new Date().toISOString(),
+            });
+          if (!upsertRes.error) {
+            saveErr = null;
+          } else {
+            saveErr = rpcRes.error || directRes.error || upsertRes.error;
+          }
+        }
+      }
+
+      if (saveErr) throw saveErr;
+
       applySiteMeta(cms);
       setLastSavedJson(JSON.stringify(cms));
       onCmsSaved(cms);
       onToast('success', 'Website CMS published live! Changes are now visible to all visitors.');
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to save CMS. Ensure latest SQL script was run.');
+      onToast('error', getErrorMessage(err, 'Failed to save CMS. Please check your connection and try again.'));
     } finally {
       setSaving(false);
     }
@@ -168,7 +204,7 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
       onUrl(url);
       onToast('success', `${file.type.startsWith('video/') ? 'Video' : 'Image'} uploaded! Click Save & Publish Live to apply.`);
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Upload failed.');
+      onToast('error', getErrorMessage(err, 'Upload failed.'));
     } finally {
       setUploadingKey(null);
     }

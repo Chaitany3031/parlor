@@ -11,7 +11,7 @@ import {
   todayISO,
 } from '../../lib/format';
 import { DEFAULT_PLAN_PRICES } from '../../lib/config';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface FeesViewProps {
   salon: Salon;
@@ -96,7 +96,7 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
       onShowReceipt(receipt);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Could not mark paid.');
+      onToast('error', getErrorMessage(err, 'Could not mark paid.'));
     } finally {
       setSaving(false);
     }

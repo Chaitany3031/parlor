@@ -26,7 +26,7 @@ import {
   formatINR,
   todayISO,
 } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface AppointmentsViewProps {
   salon: Salon;
@@ -135,7 +135,7 @@ export function AppointmentsView({
       setNotes('');
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to create appointment.');
+      onToast('error', getErrorMessage(err, 'Failed to create appointment.'));
     } finally {
       setSaving(false);
     }

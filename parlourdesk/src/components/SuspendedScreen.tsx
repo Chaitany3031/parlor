@@ -3,7 +3,7 @@ import { ShieldBan, MessageCircle, LogOut, Send, CheckCircle2 } from 'lucide-rea
 import { PlatformSettings, Salon, SaasPlan } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../lib/format';
 import { FLAGSHIP_SALON, SAAS_PLANS } from '../lib/config';
-import { supabase } from '../lib/supabase';
+import { getErrorMessage, supabase } from '../lib/supabase';
 
 interface SuspendedScreenProps {
   salon: Salon;
@@ -36,7 +36,7 @@ export function SuspendedScreen({ salon, settings, onSignOut, onToast }: Suspend
       setSent(true);
       onToast('success', 'Reactivation request submitted to Admin for review.');
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Could not submit request.');
+      onToast('error', getErrorMessage(err, 'Could not submit request.'));
     } finally {
       setSubmitting(false);
     }

@@ -38,7 +38,7 @@ import {
   todayISO,
 } from '../../lib/format';
 import { DEFAULT_PLAN_PRICES, SAAS_PLANS, SKIN_TYPES } from '../../lib/config';
-import { supabase, uploadMediaFile } from '../../lib/supabase';
+import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
 import { ConfirmModal } from '../ConfirmModal';
 
 interface ClientsViewProps {
@@ -156,7 +156,7 @@ export function ClientsView({
       setPhotoUrl(url);
       onToast('success', 'Photo uploaded!');
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Photo upload failed.');
+      onToast('error', getErrorMessage(err, 'Photo upload failed.'));
     } finally {
       setUploading(false);
     }
@@ -256,7 +256,7 @@ export function ClientsView({
       setModalOpen(false);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Failed to save client.');
+      onToast('error', getErrorMessage(err, 'Failed to save client.'));
     } finally {
       setSaving(false);
     }
@@ -273,7 +273,7 @@ export function ClientsView({
       setDeleteTarget(null);
       await onRefresh();
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'Delete failed.');
+      onToast('error', getErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleting(false);
     }
