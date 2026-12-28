@@ -18,7 +18,6 @@ import {
 
 export const registerUser = (userData) => async (dispatch) => {
     dispatch({type:REGISTER_REQUEST})
-    console.log('auth action - ',userData);
     try {
         const response = await axios.post(
             `${API_BASE_URL}/auth/signup`,
@@ -27,22 +26,17 @@ export const registerUser = (userData) => async (dispatch) => {
         const user = response.data
         if(user?.jwt){
             localStorage.setItem('jwt',user.jwt)
+            if (user?.refresh_token) {
+                localStorage.setItem('refresh_token', user.refresh_token)
+            }
             userData.navigate('/')
         }
-        console.log('register :- ',user);
         dispatch({type:REGISTER_SUCCESS,payload:user})    
     } catch (error) {
-        console.log('error ',error);
-        dispatch({type:REGISTER_FAILURE,payload:error})
+        dispatch({type:REGISTER_FAILURE,payload:error.response?.data?.message || error.message})
     }
     
 }
-
-
-//Login action creators
-
-// const loginRequest = () => ({type:LOGIN_REQUEST})
-// const loginSuccess = (user) => ({type:LOGIN_SUCCESS,payload:user})
 
 
 export const loginUser = (userData) => async (dispatch) =>{
@@ -55,20 +49,21 @@ export const loginUser = (userData) => async (dispatch) =>{
         const user = response.data
         if(user?.jwt){
             localStorage.setItem("jwt",user.jwt)
-            if(user?.role === 'ROLE_ADMIN'){
-                userData.navigate('/admin')//01:02:32
-            }else if(user?.role === 'ROLE_SALON_OWNER'){
+            if (user?.refresh_token) {
+                localStorage.setItem("refresh_token", user.refresh_token)
+            }
+            if(user?.role === 'ROLE_ADMIN' || user?.role === 'ADMIN'){
+                userData.navigate('/')
+            }else if(user?.role === 'ROLE_SALON_OWNER' || user?.role === 'SALON_OWNER'){
                 userData.navigate('/salon-dashboard')
             }else{
                 userData.navigate('/')
             }
         }
-        console.log('login ',user);
         dispatch({type:LOGIN_SUCCESS,payload:user})
         
     } catch (error) {
-        console.log('error ',error);
-        dispatch({type:LOGIN_FAILURE,payload:error})
+        dispatch({type:LOGIN_FAILURE,payload:error.response?.data?.message || error.message})
         
     }
 }
@@ -82,7 +77,7 @@ export const getAllCustomers = (token) =>{
         console.log('jwt - ',token);
         dispatch({type:GET_ALL_CUSTOMERS_REQUEST})
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/admin/users`,{
+            const response = await axios.get(`${API_BASE_URL}/api/users`,{
                 headers:{
                     Authorization: `Bearer ${token}`
                 }
@@ -106,6 +101,9 @@ export const getAllCustomers = (token) =>{
 
 export const getUser = (token) =>{
     return async(dispatch)=>{
+        if (!token || token === 'null' || token === 'undefined') {
+            return;
+        }
         dispatch({
             type:GET_USER_REQUEST
         })
@@ -117,10 +115,9 @@ export const getUser = (token) =>{
             })
             const user = response.data
             dispatch({type:GET_USER_SUCCESS,payload:user})
-            console.log('req user : ',user);
             
         } catch (error) {
-            const errorMessage = error.message
+            const errorMessage = error.response?.data?.message || error.message
             dispatch({type:GET_USER_FAILURE,payload:errorMessage})
         }
     }
@@ -129,9 +126,10 @@ export const getUser = (token) =>{
 
 export const logout = () => {
     return async (dispatch) =>{
+        localStorage.removeItem('jwt')
+        localStorage.removeItem('refresh_token')
         dispatch({
             type:LOGOUT
         })
-        localStorage.clear()
     }
 }

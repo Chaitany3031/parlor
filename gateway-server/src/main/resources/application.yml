@@ -13,26 +13,7 @@ spring:
         webflux:
           discovery:
             locator:
-              enabled: true
-
-          globalcors:
-            add-to-simple-url-handler-mapping: true
-            cors-configurations:
-              '[/**]':
-                allowedOriginPatterns:
-                  - "*"
-                allowedMethods:
-                  - GET
-                  - POST
-                  - PUT
-                  - DELETE
-                  - OPTIONS
-                  - PATCH
-                allowedHeaders: "*"
-                exposedHeaders:
-                  - "Authorization"
-                allowCredentials: true
-                maxAge: 3600
+              enabled: false
 
           routes:
 
@@ -67,8 +48,8 @@ spring:
               predicates:
                 - Path=/api/notifications/**
 
-            - id: REVIEW
-              uri: lb://REVIEW
+            - id: REVIEW-SERVICE
+              uri: lb://REVIEW-SERVICE
               predicates:
                 - Path=/api/reviews/**
 
@@ -78,16 +59,11 @@ spring:
               predicates:
                 - Path=/api/payments/**
 
-            - id: REVIEW-SERVICE
-              uri: lb://REVIEW-SERVICE
-              predicates:
-                - Path=/api/reviews/**
-
   security:
     oauth2:
       resourceserver:
         jwt:
-          jwk-set-uri: "http://localhost:8080/realms/master/protocol/openid-connect/certs"
+          jwk-set-uri: "${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/master/protocol/openid-connect/certs}"
 
 eureka:
   instance:
@@ -97,8 +73,24 @@ eureka:
     fetch-registry: true
     register-with-eureka: true
     service-url:
-      defaultZone: http://localhost:8070/eureka/
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8070/eureka/}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:5173,http://127.0.0.1:5173}
+  security:
+    strict-config: ${APP_SECURITY_STRICT:false}
 
 logging:
   level:
-    org.springframework.cloud.gateway: DEBUG
+    org.springframework.cloud.gateway: INFO

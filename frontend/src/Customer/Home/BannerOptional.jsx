@@ -1,5 +1,3 @@
-import React from 'react'
-
 const BannerOptional = () => {
   return (
     <div className='w-full relative h-[80vh]'>

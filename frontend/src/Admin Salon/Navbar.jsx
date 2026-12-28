@@ -1,35 +1,34 @@
-import { Badge, Menu, NotificationAdd, Notifications, NotificationsActive } from '@mui/icons-material'
-import Drawer from '@mui/material/Drawer'
-import IconButton from '@mui/material/IconButton'
-// import Menu from '@mui/material/Menu'
-import React, { useState } from 'react'
-import DrawerList from './DrawerList'
-import { useDispatch } from 'react-redux'
+import { Menu as MenuIcon, NotificationsActive } from '@mui/icons-material'
+import { Badge, Drawer, IconButton } from '@mui/material'
+import { useState } from 'react'
+import { useSelector } from 'react-redux'
+import { useNavigate } from 'react-router-dom'
 
-const Navbar = ({DrawerList}) => {
+const Navbar = ({ DrawerList: DrawerComponent }) => {
     const [open, setOpen] = useState(false)
-    const dispatch = useDispatch()
-    const toggleDrawer = (newOpen)=>()=>{
+    const navigate = useNavigate()
+    const notification = useSelector((state) => state.notification)
+    const toggleDrawer = (newOpen) => () => {
         setOpen(newOpen)
     }
-    
+
   return (
-    <div className='h-[10vh] flex items-center justify-between px-5 border-b'>
+    <div className='h-[10vh] flex items-center justify-between px-5 border-b bg-white'>
         <div className="flex items-center gap-3 ">
             <IconButton onClick={toggleDrawer(true)}>
-                <Menu color='primary'/>
+                <MenuIcon color='primary'/>
             </IconButton>
-            <h1 className="cursor-pointer font-bold text-xl">
-                Kaveri
+            <h1 onClick={() => navigate('/salon-dashboard')} className="cursor-pointer font-bold text-xl">
+                Angels Parlor
             </h1>
         </div>
-        <IconButton>
-            <Badge color='secondary'>
-                {/* <NotificationAdd color='primary' /> */}
+        <IconButton onClick={() => navigate('/salon-dashboard/notifications')} aria-label="Salon Notifications">
+            <Badge badgeContent={notification?.unreadCount || 0} color='secondary'>
+                <NotificationsActive color='primary' />
             </Badge>
         </IconButton>
         <Drawer open={open} onClose={toggleDrawer(false)}>
-            <DrawerList toggleDrawer={toggleDrawer} />
+            {DrawerComponent && <DrawerComponent toggleDrawer={toggleDrawer} />}
         </Drawer>
     </div>
   )

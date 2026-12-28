@@ -1,44 +1,101 @@
 package com.angel.service;
 
+import com.angel.exception.UserException;
 import com.angel.payload.dto.*;
 import com.angel.payload.response.TokenRespone;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class KeyCloakService {
-    private static final String KEYCLOAK_BASE_URL = "http://localhost:8080";
-    private static final String KEYCLOAK_ADMIN_API = KEYCLOAK_BASE_URL + "/admin/realms/master/users";
-    private static final String TOKEN_URL = KEYCLOAK_BASE_URL + "/realms/master/protocol/openid-connect/token";
-    private static final String CLIENT_ID = "salon-booking-client";
-    private static final String CLIENT_SECRET = "1LTb67KCYHHHcPKMhs5o2DrZgTTZ16QtZVB6MpDfMtRSlZzjGvWeUpMpVl07Tdxj86BDTfPgX0lLzM6eFtaBzX";
+    @Value("${keycloak.base-url:http://localhost:8080}")
+    private String keycloakBaseUrl;
+
+    @Value("${keycloak.realm:master}")
+    private String keycloakRealm;
+
+    @Value("${keycloak.client-id:salon-booking-client}")
+    private String clientId;
+
+    @Value("${keycloak.client-secret:}")
+    private String clientSecret;
+
+    @Value("${keycloak.client-uuid:}")
+    private String clientUuid;
+
+    @Value("${keycloak.service-username:}")
+    private String serviceUsername;
+
+    @Value("${keycloak.service-password:}")
+    private String servicePassword;
+
+    @Value("${keycloak.admin.client-id:admin-cli}")
+    private String adminClientId;
+
+    @Value("${keycloak.admin.username:}")
+    private String adminUsername;
+
+    @Value("${keycloak.admin.password:}")
+    private String adminPassword;
+
+    @Value("${app.security.strict-config:false}")
+    private boolean strictConfig;
+
     private static final String GRANT_TYPE = "password";
     private static final String scope = "openid profile email";
-    private static final String username = "kaveri";
-    private static final String password = "kiyo";
-    private static final String clientId = "769edfcb-6c76-4478-8e7c-45d9fcfed6b2";
-    private static final String ADMIN_CLIENT_ID = "admin-cli";
-    private static final String ADMIN_USERNAME = "admin";
-    private static final String ADMIN_PASSWORD = "admin";
 
     private final RestTemplate restTemplate;
 
-    public void createUser(SignupDTO signupDTO) throws Exception {
+    @PostConstruct
+    public void validateConfiguration() {
+        if (!strictConfig) {
+            return;
+        }
+        if (isBlank(keycloakBaseUrl) || isBlank(keycloakRealm) || isBlank(clientId)) {
+            throw new IllegalStateException("Keycloak base-url, realm, and client-id must be configured in production");
+        }
+        if (isBlank(clientSecret) || isBlank(clientUuid)) {
+            throw new IllegalStateException("KEYCLOAK_CLIENT_SECRET and KEYCLOAK_CLIENT_UUID must be configured in production");
+        }
+        boolean hasServiceCreds = !isBlank(serviceUsername) && !isBlank(servicePassword);
+        boolean hasAdminCreds = !isBlank(adminUsername) && !isBlank(adminPassword);
+        if (!hasServiceCreds && !hasAdminCreds) {
+            throw new IllegalStateException("Keycloak admin/service credentials must be configured in production");
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String keycloakAdminApi() {
+        return keycloakBaseUrl + "/admin/realms/" + keycloakRealm + "/users";
+    }
+
+    private String tokenUrl() {
+        return keycloakBaseUrl + "/realms/" + keycloakRealm + "/protocol/openid-connect/token";
+    }
+
+    public String createUser(SignupDTO signupDTO) throws Exception {
+        String tokenUsername = !isBlank(serviceUsername) ? serviceUsername : adminUsername;
+        String tokenPassword = !isBlank(servicePassword) ? servicePassword : adminPassword;
         String ACCESS_TOKEN = getAdminAccessToken(
-                username,
-                password,
+                tokenUsername,
+                tokenPassword,
                 GRANT_TYPE, null
         ).getAccessToken();
 
@@ -61,30 +118,75 @@ public class KeyCloakService {
         HttpEntity<UserRequest> requestHttpEntity = new HttpEntity<>(userRequest, httpHeaders);
 
         ResponseEntity<String> responseEntity = restTemplate.exchange(
-                KEYCLOAK_ADMIN_API,
+                keycloakAdminApi(),
                 HttpMethod.POST,
                 requestHttpEntity,
                 String.class
         );
 
         if (responseEntity.getStatusCode() == HttpStatus.CREATED) {
-            System.out.println("user created successfully");
+            log.info("Keycloak user created successfully: {}", signupDTO.getUsername());
 
-            KeycloakUserDTO user = fetchFirstUserByUsername(signupDTO.getUsername(), ACCESS_TOKEN);
+            String createdUserId = extractCreatedUserId(responseEntity.getHeaders().getLocation());
+            if (isBlank(createdUserId)) {
+                KeycloakUserDTO user = fetchFirstUserByUsername(signupDTO.getUsername(), ACCESS_TOKEN);
+                createdUserId = user.getId();
+            }
 
-            KeycloakRole role = getRoleByName(clientId, ACCESS_TOKEN, signupDTO.getRole().toString());
-
-            List<KeycloakRole> roles = new ArrayList<>();
-            roles.add(role);
-
-            assignRoleToUser(user.getId(),
-                    clientId,
-                    roles,
-                    ACCESS_TOKEN);
+            try {
+                KeycloakRole role = getRoleByName(clientUuid, ACCESS_TOKEN, signupDTO.getRole().toString());
+                List<KeycloakRole> roles = new ArrayList<>();
+                roles.add(role);
+                assignRoleToUser(createdUserId, clientUuid, roles, ACCESS_TOKEN);
+            } catch (Exception roleEx) {
+                try {
+                    deleteUser(createdUserId, ACCESS_TOKEN);
+                } catch (Exception cleanupEx) {
+                    log.warn("Failed to compensate delete Keycloak user {} after role assignment failure", createdUserId);
+                }
+                throw roleEx;
+            }
+            return createdUserId;
         } else {
-            System.out.println("user creation failed");
+            log.error("Keycloak user creation failed with status {}", responseEntity.getStatusCode());
             throw new Exception(responseEntity.getBody());
         }
+    }
+
+    public void deleteUser(String userId) throws Exception {
+        if (isBlank(userId)) {
+            return;
+        }
+        String tokenUsername = !isBlank(serviceUsername) ? serviceUsername : adminUsername;
+        String tokenPassword = !isBlank(servicePassword) ? servicePassword : adminPassword;
+        String accessToken = getAdminAccessToken(tokenUsername, tokenPassword, GRANT_TYPE, null).getAccessToken();
+        deleteUser(userId, accessToken);
+    }
+
+    private void deleteUser(String userId, String adminToken) {
+        if (isBlank(userId) || isBlank(adminToken)) {
+            return;
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(adminToken);
+        restTemplate.exchange(
+                keycloakAdminApi() + "/" + userId,
+                HttpMethod.DELETE,
+                new HttpEntity<>(headers),
+                Void.class
+        );
+    }
+
+    private String extractCreatedUserId(URI location) {
+        if (location == null || location.getPath() == null) {
+            return null;
+        }
+        String path = location.getPath();
+        int idx = path.lastIndexOf('/');
+        if (idx >= 0 && idx < path.length() - 1) {
+            return path.substring(idx + 1);
+        }
+        return null;
     }
 
     public TokenRespone getAdminAccessToken(String username,
@@ -95,12 +197,17 @@ public class KeyCloakService {
         httpHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
 
         MultiValueMap<String, String> requestBody = new LinkedMultiValueMap<>();
-        requestBody.add("client_id", ADMIN_CLIENT_ID);
+        requestBody.add("client_id", adminClientId);
         requestBody.add("grant_type", grantType);
 
         if ("password".equalsIgnoreCase(grantType)) {
-            requestBody.add("username", username != null ? username : ADMIN_USERNAME);
-            requestBody.add("password", password != null ? password : ADMIN_PASSWORD);
+            String resolvedUser = username != null ? username : adminUsername;
+            String resolvedPassword = password != null ? password : adminPassword;
+            if (isBlank(resolvedUser) || isBlank(resolvedPassword)) {
+                throw new IllegalStateException("Keycloak admin/service credentials are not configured");
+            }
+            requestBody.add("username", resolvedUser);
+            requestBody.add("password", resolvedPassword);
         } else if ("refresh_token".equalsIgnoreCase(grantType)) {
             requestBody.add("refresh_token", refreshToken);
         }
@@ -108,7 +215,7 @@ public class KeyCloakService {
         HttpEntity<MultiValueMap<String, String>> requestHttpEntity = new HttpEntity<>(requestBody, httpHeaders);
 
         ResponseEntity<TokenRespone> responseEntity = restTemplate.exchange(
-                TOKEN_URL,
+                tokenUrl(),
                 HttpMethod.POST,
                 requestHttpEntity,
                 TokenRespone.class
@@ -129,9 +236,9 @@ public class KeyCloakService {
         httpHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
 
         MultiValueMap<String, String> requestBody = new LinkedMultiValueMap<>();
-        requestBody.add("client_id", CLIENT_ID);
-        if (CLIENT_SECRET != null && !CLIENT_SECRET.isBlank()) {
-            requestBody.add("client_secret", CLIENT_SECRET);
+        requestBody.add("client_id", clientId);
+        if (clientSecret != null && !clientSecret.isBlank()) {
+            requestBody.add("client_secret", clientSecret);
         }
         requestBody.add("grant_type", grantType);
         requestBody.add("scope", scope);
@@ -146,7 +253,7 @@ public class KeyCloakService {
         HttpEntity<MultiValueMap<String, String>> requestHttpEntity = new HttpEntity<>(requestBody, httpHeaders);
 
         ResponseEntity<TokenRespone> responseEntity = restTemplate.exchange(
-                TOKEN_URL,
+                tokenUrl(),
                 HttpMethod.POST,
                 requestHttpEntity,
                 TokenRespone.class
@@ -164,7 +271,7 @@ public class KeyCloakService {
             throw new IllegalArgumentException("Admin token is null or empty");
         }
 
-        String roleUrl = KEYCLOAK_BASE_URL + "/admin/realms/master/clients/" + clientId + "/roles/" + roleName;
+        String roleUrl = keycloakBaseUrl + "/admin/realms/" + keycloakRealm + "/clients/" + clientUuid + "/roles/" + roleName;
 
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
@@ -187,7 +294,12 @@ public class KeyCloakService {
     }
 
     public KeycloakUserDTO fetchFirstUserByUsername(String username, String token) throws Exception {
-        String url = KEYCLOAK_BASE_URL + "/admin/realms/master/users?username=" + username;
+        URI url = UriComponentsBuilder.fromUriString(keycloakAdminApi())
+                .queryParam("username", username)
+                .queryParam("exact", true)
+                .build()
+                .encode()
+                .toUri();
 
         HttpHeaders httpHeaders = new HttpHeaders();
         httpHeaders.setBearerAuth(token);
@@ -210,11 +322,11 @@ public class KeyCloakService {
     }
 
     public void assignRoleToUser(String userId,
-                                 String clientId,
+                                 String targetClientUuid,
                                  List<KeycloakRole> roles,
                                  String token
     ) throws Exception {
-        String url = KEYCLOAK_BASE_URL + "/admin/realms/master/users/" + userId + "/role-mappings/clients/" + clientId;
+        String url = keycloakBaseUrl + "/admin/realms/" + keycloakRealm + "/users/" + userId + "/role-mappings/clients/" + targetClientUuid;
 
         HttpHeaders httpHeaders = new HttpHeaders();
         httpHeaders.setBearerAuth(token);
@@ -242,9 +354,12 @@ public class KeyCloakService {
                 cleanToken = cleanToken.substring(7).trim();
             }
         }
+        if (cleanToken == null || cleanToken.isBlank()) {
+            throw new UserException("Missing authentication token");
+        }
 
         try {
-            String url = KEYCLOAK_BASE_URL + "/realms/master/protocol/openid-connect/userinfo";
+            String url = keycloakBaseUrl + "/realms/" + keycloakRealm + "/protocol/openid-connect/userinfo";
 
             HttpHeaders httpHeaders = new HttpHeaders();
             httpHeaders.setBearerAuth(cleanToken);
@@ -258,53 +373,15 @@ public class KeyCloakService {
                     requestHttpEntity,
                     KeycloakUserDTO.class
             );
-            return responseEntity.getBody();
+            KeycloakUserDTO body = responseEntity.getBody();
+            if (body == null) {
+                throw new UserException("Empty user profile from Keycloak");
+            }
+            return body;
+        } catch (UserException e) {
+            throw e;
         } catch (Exception e) {
-            // Fallback: extract user claims directly from JWT payload
-            try {
-                return extractUserFromJwtPayload(cleanToken);
-            } catch (Exception ex) {
-                throw new Exception("failed to get user info " + e.getMessage());
-            }
+            throw new UserException("Invalid or expired authentication token");
         }
-    }
-
-    private KeycloakUserDTO extractUserFromJwtPayload(String token) {
-        if (token == null || !token.contains(".")) {
-            throw new IllegalArgumentException("Invalid JWT token format");
-        }
-        String[] parts = token.split("\\.");
-        if (parts.length < 2) {
-            throw new IllegalArgumentException("Invalid JWT token format");
-        }
-        byte[] decodedBytes = Base64.getUrlDecoder().decode(parts[1]);
-        String payloadJson = new String(decodedBytes, StandardCharsets.UTF_8);
-        ObjectMapper mapper = new ObjectMapper();
-        try {
-            JsonNode node = mapper.readTree(payloadJson);
-            KeycloakUserDTO dto = new KeycloakUserDTO();
-            if (node.hasNonNull("sub")) {
-                dto.setId(node.get("sub").asText());
-            }
-            if (node.hasNonNull("email")) {
-                dto.setEmail(node.get("email").asText());
-            }
-            if (node.hasNonNull("preferred_username")) {
-                dto.setUsername(node.get("preferred_username").asText());
-            } else if (node.hasNonNull("username")) {
-                dto.setUsername(node.get("username").asText());
-            }
-            if (node.hasNonNull("given_name")) {
-                dto.setFirstName(node.get("given_name").asText());
-            }
-            if (node.hasNonNull("family_name")) {
-                dto.setLastName(node.get("family_name").asText());
-            }
-            if (dto.getEmail() != null || dto.getUsername() != null) {
-                return dto;
-            }
-        } catch (Exception ignored) {
-        }
-        throw new IllegalStateException("JWT payload does not contain user claims");
     }
 }

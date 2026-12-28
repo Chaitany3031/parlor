@@ -2,7 +2,7 @@ package com.angel.modal;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import org.springframework.data.annotation.CreatedDate;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
@@ -12,7 +12,7 @@ public class Review {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     private Long id;
-    @Column(nullable = false)
+    @Column(nullable = false, length = 1000)
     private String reviewText;
     @Column(nullable = false)
     private Double rating;
@@ -20,6 +20,6 @@ public class Review {
     private Long salonId;
     @Column(nullable = false)
     private Long userId;
-    @CreatedDate
+    @CreationTimestamp
     private LocalDateTime createdAt;
 }

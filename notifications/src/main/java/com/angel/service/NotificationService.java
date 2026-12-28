@@ -9,5 +9,6 @@ public interface NotificationService {
     NotificationDTO createNotification(Notification notification) throws Exception;
     List<Notification> getAllNotificationByUserId(Long userId);
     List<Notification> getAllNotificationBySalonId(Long salonId);
+    Notification getNotificationById(Long notificationId) throws Exception;
     Notification markNotificationAsRead(Long notificationId) throws Exception;
 }

@@ -1,9 +1,8 @@
 import { createTheme } from '@mui/material'
-import React from 'react'
 
 const greenTheme = createTheme({
   palette:{
-    mode:"dark",
+    mode:"light",
     primary:{
       main:"#f50687"
     },

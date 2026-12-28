@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo } from "react";
+import { createContext, useContext, useState, useMemo } from "react";
 import { bookingApi } from "../api/apiClient";
 import { useAuth } from "./AuthContext";
 
@@ -151,6 +151,7 @@ export const BookingProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useBooking = () => {
   const context = useContext(BookingContext);
   if (!context) {

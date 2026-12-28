@@ -1,4 +1,3 @@
-import { data } from "react-router-dom";
 import api from "../../config/api";
 import {
     CREATE_BOOKING_FAILURE,
@@ -36,23 +35,23 @@ export const createBooking = (reqData) => async (dispatch) => {
         const jwt = reqData?.jwt || localStorage.getItem('jwt');
         const salonId = reqData?.salonId;
         const paymentMethod = reqData?.paymentMethod || 'RAZORPAY';
-        const bookingData = reqData?.bookingData || reqData?.bookingRequest || reqData;
+        const bookingData = reqData?.bookingData || reqData?.bookingRequest || reqData?.bookingdata || reqData;
 
         const response = await api.post(
-            `${API_BASE_URL}?salonId=${salonId}&paymentMethod=${paymentMethod}`,
+            API_BASE_URL,
             bookingData,
             {
                 headers: {
                     Authorization: `Bearer ${jwt}`
                 },
-                params:{
-                    salonId,paymentMethod:"RAZORPAY"
+                params: {
+                    salonId,
+                    paymentMethod
                 }
             }
         );
 
         if (response.data && response.data.payment_link_url) {
-            console.log(' create booking ',data);
             window.location.href = response.data.payment_link_url;
         }
 

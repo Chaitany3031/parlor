@@ -1,4 +1,3 @@
-import React from "react";
 import { SpaOutlined, Favorite, Phone, Email, LocationOn } from "@mui/icons-material";
 import { useBooking } from "../context/BookingContext";
 

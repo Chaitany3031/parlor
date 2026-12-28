@@ -31,6 +31,11 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Queue bookingDlq(){
+        return new Queue("booking-queue.dlq");
+    }
+
+    @Bean
     public Queue notificationQueue(){
         return new Queue("notification-queue");
     }

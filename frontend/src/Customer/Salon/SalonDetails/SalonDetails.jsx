@@ -1,12 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import { useState } from 'react'
 import SalonDetail from './SalonDetail'
 import { Button, Divider } from '@mui/material'
 import SalonServiceDetails from './SalonServiceDetails'
 import Review from '../../Review/Review'
 import CreateReviewForm from '../../Review/CreateReviewForm'
-import { useParams } from 'react-router-dom'
-import { useDispatch } from 'react-redux'
-import { fetchSalonById } from '../../../Redux/Salon/action'
 
 const tabs = [{name:"All services"},{name:"Reviews"},{name:"Create Review"}]
 
@@ -20,7 +17,7 @@ const SalonDetails = () => {
       <SalonDetail/>
       <div className='space-y-4' >
         <div className='flex gap-2'>
-          {tabs.map((tab)=><Button onClick={handleActiveTab(tab)} variant={tab.name==activeTab.name?'contained':'outlined'}>{tab.name}</Button>)}
+          {tabs.map((tab)=><Button key={tab.name} onClick={handleActiveTab(tab)} variant={tab.name===activeTab.name?'contained':'outlined'}>{tab.name}</Button>)}
         </div>
         <Divider/>
       </div>

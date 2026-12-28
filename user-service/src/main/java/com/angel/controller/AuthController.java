@@ -4,9 +4,12 @@ import com.angel.payload.dto.LoginDTO;
 import com.angel.payload.dto.SignupDTO;
 import com.angel.payload.response.AuthResponse;
 import com.angel.service.AuthService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -16,7 +19,7 @@ public class AuthController {
 
     @PostMapping("/signup")
     public ResponseEntity<AuthResponse> signup(
-            @RequestBody SignupDTO req
+            @Valid @RequestBody SignupDTO req
             ) throws Exception {
         AuthResponse res = authService.signup(req);
         return ResponseEntity.ok(res);
@@ -24,9 +27,21 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
-            @RequestBody LoginDTO req
+            @Valid @RequestBody LoginDTO req
     ) throws Exception {
         AuthResponse res = authService.login(req.getEmail(),req.getPassword());
+        return ResponseEntity.ok(res);
+    }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<AuthResponse> refreshAccessToken(
+            @RequestBody Map<String, String> body
+    ) throws Exception {
+        String refreshToken = body.get("refreshToken");
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new IllegalArgumentException("refreshToken is required");
+        }
+        AuthResponse res = authService.getAccessTokenFromRefreshToken(refreshToken);
         return ResponseEntity.ok(res);
     }
 

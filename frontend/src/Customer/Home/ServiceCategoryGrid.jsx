@@ -1,4 +1,3 @@
-import React from "react";
 import { INITIAL_CATEGORIES } from "../../api/mockData";
 import { useBooking } from "../../context/BookingContext";
 import { Spa, ContentCut, Face, Brush, CleanHands, AutoFixHigh } from "@mui/icons-material";

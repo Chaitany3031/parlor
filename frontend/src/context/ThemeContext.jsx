@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import { createContext, useContext, useEffect, useState, useMemo } from "react";
 import { ThemeProvider, CssBaseline } from "@mui/material";
 import { getMuiTheme } from "../theme/themeConfig";
 
@@ -63,4 +63,5 @@ export const ThemeContextProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAppTheme = () => useContext(ThemeContext);

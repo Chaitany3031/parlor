@@ -16,49 +16,25 @@ import {
 
 const API_BASE_URL = '/api/service-offering';
 
-export const fetchServicesBySalonId = (params) => async (dispatch) => {
-    dispatch({ type: FETCH_SERVICES_BY_SALON_REQUEST });
-    try {
-        const salonId = typeof params === 'object' && params !== null ? params.salonId : params;
-        const categoryId = typeof params === 'object' && params !== null ? params.categoryId : null;
-        const jwt = typeof params === 'object' && params !== null ? params.jwt : null;
-
-        let url = `${API_BASE_URL}/salon/${salonId}`;
-        if (categoryId) {
-            url += `?categoryId=${categoryId}`;
-        }
-        const headers = jwt ? { Authorization: `Bearer ${jwt}` } : {};
-        const response = await api.get(url, { headers });
-        dispatch({ type: FETCH_SERVICES_BY_SALON_SUCCESS, payload: response.data });
-    } catch (error) {
-        dispatch({
-            type: FETCH_SERVICES_BY_SALON_FAILURE,
-            payload: error.response?.data?.message || error.message
-        });
+const getAuthHeaders = (explicitToken) => {
+    const token = explicitToken || localStorage.getItem('jwt');
+    if (!token || token === 'null' || token === 'undefined') {
+        return {};
     }
+    return { Authorization: `Bearer ${token}` };
 };
 
-export const fetchServiceById = (id) => async (dispatch) => {
-    dispatch({ type: FETCH_SERVICE_BY_ID_REQUEST });
-    try {
-        const response = await api.get(`${API_BASE_URL}/${id}`);
-        dispatch({ type: FETCH_SERVICE_BY_ID_SUCCESS, payload: response.data });
-    } catch (error) {
-        dispatch({
-            type: FETCH_SERVICE_BY_ID_FAILURE,
-            payload: error.response?.data?.message || error.message
-        });
-    }
-};
-
-export const createService = ({ serviceData, jwt }) => async (dispatch) => {
+export const createServiceAction = ({ service, serviceData, jwt, navigate }) => async (dispatch) => {
     dispatch({ type: CREATE_SERVICE_REQUEST });
     try {
-        const token = jwt || localStorage.getItem('jwt');
-        const response = await api.post(`${API_BASE_URL}/salon-owner`, serviceData, {
-            headers: { Authorization: `Bearer ${token}` }
+        const payload = serviceData || service;
+        const { data } = await api.post(`${API_BASE_URL}/salon-owner`, payload, {
+            headers: getAuthHeaders(jwt)
         });
-        dispatch({ type: CREATE_SERVICE_SUCCESS, payload: response.data });
+        dispatch({ type: CREATE_SERVICE_SUCCESS, payload: data });
+        if (navigate) {
+            navigate('/salon-dashboard/services');
+        }
     } catch (error) {
         dispatch({
             type: CREATE_SERVICE_FAILURE,
@@ -67,18 +43,50 @@ export const createService = ({ serviceData, jwt }) => async (dispatch) => {
     }
 };
 
-export const updateService = ({ id, serviceData, jwt }) => async (dispatch) => {
+export const createService = createServiceAction;
+
+export const updateService = (serviceId, service) => async (dispatch) => {
     dispatch({ type: UPDATE_SERVICE_REQUEST });
     try {
-        const token = jwt || localStorage.getItem('jwt');
-        const response = await api.post(`${API_BASE_URL}/salon-owner/${id}`, serviceData, {
-            headers: { Authorization: `Bearer ${token}` }
+        const { data } = await api.put(`${API_BASE_URL}/${serviceId}`, service, {
+            headers: getAuthHeaders()
         });
-        dispatch({ type: UPDATE_SERVICE_SUCCESS, payload: response.data });
+        dispatch({ type: UPDATE_SERVICE_SUCCESS, payload: data });
     } catch (error) {
         dispatch({
             type: UPDATE_SERVICE_FAILURE,
             payload: error.response?.data?.message || error.message
+        });
+    }
+};
+
+export const fetchServicesBySalonId = ({ salonId, jwt, categoryId }) => async (dispatch) => {
+    dispatch({ type: FETCH_SERVICES_BY_SALON_REQUEST });
+    try {
+        const { data } = await api.get(`${API_BASE_URL}/salon/${salonId}`, {
+            headers: getAuthHeaders(jwt),
+            params: { categoryId }
+        });
+        dispatch({ type: FETCH_SERVICES_BY_SALON_SUCCESS, payload: data });
+    } catch (error) {
+        dispatch({
+            type: FETCH_SERVICES_BY_SALON_FAILURE,
+            payload: error.response?.data?.message || error.message
+        });
+    }
+};
+
+export const fetchServiceById = (serviceId) => async (dispatch) => {
+    dispatch({ type: FETCH_SERVICE_BY_ID_REQUEST });
+    try {
+        const { data } = await api.get(`${API_BASE_URL}/${serviceId}`);
+        console.log("service by id ", data);
+        dispatch({ type: FETCH_SERVICE_BY_ID_SUCCESS, payload: data });
+    } catch (error) {
+        console.log("fetch service error ", error);
+        dispatch({
+            type: FETCH_SERVICE_BY_ID_FAILURE,
+            payload: error.message
         });
     }
 };

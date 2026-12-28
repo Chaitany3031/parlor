@@ -25,6 +25,7 @@ import {
 const initialState = {
     bookings: [],
     customerBookings: [],
+    salonBookings: [],
     booking: null,
     slots: [],
     report: null,
@@ -51,23 +52,28 @@ export const bookingReducer = (state = initialState, action) => {
             return {
                 ...state,
                 loading: false,
-                booking: action.payload,
-                bookings: [action.payload, ...state.bookings]
+                booking: action.payload
             };
 
-        case FETCH_CUSTOMER_BOOKINGS_SUCCESS:
+        case FETCH_CUSTOMER_BOOKINGS_SUCCESS: {
+            const list = Array.isArray(action.payload) ? action.payload : [];
             return {
                 ...state,
                 loading: false,
-                customerBookings: action.payload
+                customerBookings: list,
+                bookings: list
             };
+        }
 
-        case FETCH_SALON_BOOKINGS_SUCCESS:
+        case FETCH_SALON_BOOKINGS_SUCCESS: {
+            const list = Array.isArray(action.payload) ? action.payload : [];
             return {
                 ...state,
                 loading: false,
-                bookings: action.payload
+                salonBookings: list,
+                bookings: list
             };
+        }
 
         case FETCH_BOOKING_BY_ID_SUCCESS:
             return {
@@ -82,6 +88,12 @@ export const bookingReducer = (state = initialState, action) => {
                 loading: false,
                 booking: action.payload,
                 bookings: state.bookings.map((item) =>
+                    item.id === action.payload.id ? action.payload : item
+                ),
+                customerBookings: state.customerBookings.map((item) =>
+                    item.id === action.payload.id ? action.payload : item
+                ),
+                salonBookings: state.salonBookings.map((item) =>
                     item.id === action.payload.id ? action.payload : item
                 )
             };

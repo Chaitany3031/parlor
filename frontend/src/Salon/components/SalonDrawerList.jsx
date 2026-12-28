@@ -1,4 +1,3 @@
-import React from 'react'
 import {AccountBalance, AccountBox, Add, Category, Dashboard, Inventory, Logout, NotificationsNone, Receipt, ShoppingBag} from '@mui/icons-material'
 import DrawerList from '../../Admin Salon/DrawerList'
 

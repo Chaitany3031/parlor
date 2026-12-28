@@ -5,60 +5,65 @@ import com.angel.modal.Salon;
 import com.angel.payload.dto.SalonDTO;
 import com.angel.payload.dto.UserDTO;
 import com.angel.service.SalonService;
-import com.angel.service.UserService;
 import com.angel.service.client.UserFeignClient;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/salons")
 @RequiredArgsConstructor
+@Slf4j
 public class SalonController {
     private final SalonService salonService;
-    private final UserService userService;
     private final UserFeignClient userFeignClient;
+
+    private UserDTO requireAuthenticatedUser(String jwt) {
+        if (jwt == null || jwt.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authorization header is required");
+        }
+        try {
+            UserDTO userDTO = userFeignClient.getUserProfile(jwt).getBody();
+            if (userDTO == null || userDTO.getId() == null) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found");
+            }
+            return userDTO;
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired token");
+        }
+    }
 
     @PostMapping
     public ResponseEntity<SalonDTO> createSalon(
-            @RequestBody SalonDTO salonDTO,
-            @RequestHeader(value = "Authorization", required = false) String jwt
+            @Valid @RequestBody SalonDTO salonDTO,
+            @RequestHeader("Authorization") String jwt
     ) throws Exception {
-//        UserDTO userDTO = userService.getUserProfile(jwt);
-        UserDTO userDTO = userFeignClient.getUserProfile(jwt).getBody();
-
-        if (userDTO == null) {
-            userDTO = new UserDTO();
-            userDTO.setId(1L);
-        }
+        UserDTO userDTO = requireAuthenticatedUser(jwt);
         if (salonDTO.getEmail() == null || salonDTO.getEmail().isBlank()) {
             salonDTO.setEmail(userDTO.getEmail());
         }
         Salon salon = salonService.createSalon(salonDTO, userDTO);
-        SalonDTO salonDTO1 = SalonMapper.mapToDTO(salon);
-        return ResponseEntity.ok(salonDTO1);
+        return ResponseEntity.ok(SalonMapper.mapToDTO(salon));
     }
 
     @PutMapping("/{salonId}")
     public ResponseEntity<SalonDTO> updateSalon(
             @PathVariable Long salonId,
-            @RequestBody SalonDTO salonDTO,
-            @RequestHeader(value = "Authorization", required = false) String jwt
+            @Valid @RequestBody SalonDTO salonDTO,
+            @RequestHeader("Authorization") String jwt
     ) throws Exception {
-//        UserDTO userDTO = userService.getUserProfile(jwt);
-        UserDTO userDTO = userFeignClient.getUserProfile(jwt).getBody();
-        if (userDTO == null) {
-            userDTO = new UserDTO();
-            userDTO.setId(1L);
-        }
-
-        System.out.println("--------------"+salonId);
-
+        UserDTO userDTO = requireAuthenticatedUser(jwt);
+        log.debug("Updating salon {} for owner {}", salonId, userDTO.getId());
         Salon salon = salonService.updateSalon(salonDTO, userDTO, salonId);
-        SalonDTO salonDTO1 = SalonMapper.mapToDTO(salon);
-        return ResponseEntity.ok(salonDTO1);
+        return ResponseEntity.ok(SalonMapper.mapToDTO(salon));
     }
 
     @GetMapping()
@@ -70,24 +75,10 @@ public class SalonController {
 
     @GetMapping("/{salonId}")
     public ResponseEntity<SalonDTO> getSalonById(
-            @PathVariable Long salonId,
-            @RequestHeader(value = "Authorization", required = false) String jwt
+            @PathVariable Long salonId
     ) throws Exception {
         Salon salon = salonService.getSalonById(salonId);
-        SalonDTO salonDTO = SalonMapper.mapToDTO(salon);
-
-        if (jwt != null && !jwt.isBlank()) {
-            UserDTO userDTO = userService.getUserProfile(jwt);
-            if (userDTO != null) {
-                if (userDTO.getId() != null) {
-                    salonDTO.setOwnerId(userDTO.getId());
-                }
-                if (userDTO.getEmail() != null && !userDTO.getEmail().isBlank()) {
-                    salonDTO.setEmail(userDTO.getEmail());
-                }
-            }
-        }
-        return ResponseEntity.ok(salonDTO);
+        return ResponseEntity.ok(SalonMapper.mapToDTO(salon));
     }
 
     @GetMapping("/search")
@@ -101,27 +92,14 @@ public class SalonController {
 
     @GetMapping("/owner")
     public ResponseEntity<SalonDTO> getSalonByOwnerId(
-            @RequestHeader(value = "Authorization", required = false) String jwt
+            @RequestHeader("Authorization") String jwt
     ) throws Exception {
-//        UserDTO userDTO = userService.getUserProfile(jwt);
-        UserDTO userDTO = userFeignClient.getUserProfile(jwt).getBody();
-        if (userDTO == null) {
-            userDTO = new UserDTO();
-            userDTO.setId(1L);
-            throw new Exception("user not found from jwt..");
-        }
+        UserDTO userDTO = requireAuthenticatedUser(jwt);
         Salon salon = salonService.getSalonByOwnerId(userDTO.getId());
         if (salon == null) {
-            salon = salonService.getAllSalons().stream().findFirst().orElse(null);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Salon not found for current owner");
         }
-        SalonDTO salonDTO = salon != null ? SalonMapper.mapToDTO(salon) : new SalonDTO();
-        if (userDTO.getId() != null) {
-            salonDTO.setOwnerId(userDTO.getId());
-        }
-        if (userDTO.getEmail() != null && !userDTO.getEmail().isBlank()) {
-            salonDTO.setEmail(userDTO.getEmail());
-        }
-        return ResponseEntity.ok(salonDTO);
+        return ResponseEntity.ok(SalonMapper.mapToDTO(salon));
     }
 
 }

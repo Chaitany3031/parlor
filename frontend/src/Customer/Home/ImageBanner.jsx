@@ -1,67 +1,15 @@
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/all";
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { TiLocationArrow } from "react-icons/ti";
 import Button from "./Button";
-import VideoPreview from "./VideoPreview";
-
-const ChevronLeftIcon = () => (
-  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
-  </svg>
-);
-
-const ChevronRightIcon = () => (
-  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-  </svg>
-);
-
-const PlayIcon = () => (
-  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-    <path d="M8 5v14l11-7z" />
-  </svg>
-);
-
-const PauseIcon = () => (
-  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-  </svg>
-);
 
 gsap.registerPlugin(ScrollTrigger);
 
-export const DEFAULT_BANNER_IMAGES = [
-  // {
-  //   url: "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=2000&q=85",
-  //   // title: "Luxury Hair Studio",
-  //   // subtitle: "Couture Cuts, Balayage & Glaze",
-  //   // tag: "Hair Styling"
-  // },
-  // {
-  //   url: "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=2000&q=85",
-  //   // title: "Aesthetic Skin & Spa",
-  //   // subtitle: "Hydra-Facials, Massages & Deep Glow",
-  //   // tag: "Spa & Wellness"
-  // },
-  // {
-  //   url: "https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=2000&q=85",
-  //   // title: "Bridal Glamour",
-  //   // subtitle: "Exquisite Transformations For Your Big Day",
-  //   // tag: "Bridal Makeup"
-  // },
-  // {
-  //   url: "https://images.unsplash.com/photo-1633681926022-84c23e8cb2d6?auto=format&fit=crop&w=2000&q=85",
-  //   // title: "Nail Lounge & Art",
-  //   // subtitle: "Gel Extensions, French Tips & Care",
-  //   // tag: "Nail Bar"
-  // },
+const DEFAULT_BANNER_IMAGES = [
   {
     url: "https://ik.imagekit.io/adog2xkpn/parlor/Screenshot%202026-11-01%20192644.png",
-    // title: "Angels Signature Care",
-    // subtitle: "Indulge in Premium Pampering & Relaxation",
-    // tag: "Full Salon"
   }
 ];
 
@@ -83,13 +31,18 @@ const ImageBanner = ({
   onSearch,
 }) => {
   // Normalize images prop (support both string URLs and objects)
-  const slides = (images && images.length > 0 ? images : DEFAULT_BANNER_IMAGES).map((item) =>
-    typeof item === "string" ? { url: item, title: "Angels Parlour", subtitle: "Embrace your beauty with Us" } : item
-  );
+  const slides = useMemo(() => {
+    const source = images && images.length > 0 ? images : DEFAULT_BANNER_IMAGES;
+    return source.map((item) =>
+      typeof item === "string"
+        ? { url: item, title: "Angels Parlour", subtitle: "Embrace your beauty with Us" }
+        : item
+    );
+  }, [images]);
 
   const totalSlides = slides.length;
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(autoPlay);
+  const [isPlaying] = useState(autoPlay);
   const [loading, setLoading] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -98,14 +51,6 @@ const ImageBanner = ({
   const nextSlide = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % totalSlides);
   }, [totalSlides]);
-
-  const prevSlide = useCallback(() => {
-    setCurrentIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
-  }, [totalSlides]);
-
-  const goToSlide = (idx) => {
-    setCurrentIndex(idx);
-  };
 
   // Preload first few images and dismiss loading state
   useEffect(() => {
@@ -164,10 +109,6 @@ const ImageBanner = ({
     });
   });
 
-  const nextIndex = (currentIndex + 1) % totalSlides;
-  const currentSlide = slides[currentIndex] || slides[0];
-  const nextSlideItem = slides[nextIndex] || slides[0];
-
   return (
     <div
       className="relative h-dvh w-screen overflow-x-hidden select-none"
@@ -218,31 +159,7 @@ const ImageBanner = ({
           <div className="absolute inset-0 z-10 bg-pink-300 mix-blend-multiply" />
         </div>
 
-        {/* Center interactive Next Look preview (matching Banner mini preview) */}
-        <div className="mask-clip-path absolute-center absolute z-30 size-56 sm:size-64 cursor-pointer overflow-hidden rounded-xl shadow-2xl transition-all duration-300 hover:scale-105">
-          {/* <VideoPreview>
-            <div
-              onClick={nextSlide}
-              title="Click to view next look"
-              className="group relative size-56 sm:size-64 overflow-hidden rounded-xl border border-white/30 backdrop-blur-sm"
-            >
-              <img
-                src={nextSlideItem.url}
-                alt="Next slide"
-                className="size-full object-cover object-center transition-transform duration-500 group-hover:scale-110"
-              /> */}
-              {/* <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex flex-col justify-end p-4 text-white"> */}
-                {/* <span className="text-[10px] tracking-widest uppercase font-semibold text-pink-300">
-                  Next Look &bull; {nextIndex + 1}/{totalSlides}
-                </span> */}
-                {/* <p className="text-xs font-bold line-clamp-1">{nextSlideItem.title}</p> */}
-                {/* <span className="text-[10px] text-pink-200 underline mt-0.5 opacity-90 group-hover:opacity-100">
-                  Tap to preview &rarr;
-                </span> */}
-              {/* </div> */}
-            {/* </div>
-          </VideoPreview> */}
-        </div>
+        {/* Decorative overlay removed when VideoPreview is disabled */}
 
         {/* Left / Right Carousel Navigation Buttons */}
         {/* <button
@@ -275,16 +192,13 @@ const ImageBanner = ({
             </p>
 
             <Button
-              // className='cursor-pointer'
-              // sx={{cursor:"pointer"}}
               id="visit-us-banner-btn"
               title="Visit US"
               leftIcon={<TiLocationArrow />}
               containerClass="flex-center gap-1 shadow-md hover:bg-pink-900"
               onClick={() => {
-                // const el = document.getElementById("salon-list-section") || document.querySelector("section");
-                // el?.scrollIntoView({ behavior: "smooth" });
-                
+                const el = document.getElementById("salon-list-section");
+                el?.scrollIntoView({ behavior: "smooth" });
               }}
             />
           </div>
