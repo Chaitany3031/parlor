@@ -29,6 +29,7 @@ import {
 } from '../../types/cms';
 import { DEFAULT_SITE_CMS, getInstagramEmbedUrl } from '../../lib/defaultCms';
 import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
+import { logAdminAction } from '../../lib/auditLog';
 import { applySiteMeta } from '../../lib/applySiteMeta';
 
 interface SiteCmsEditorProps {
@@ -181,6 +182,17 @@ export function SiteCmsEditor({ initialCms, onCmsSaved, onToast }: SiteCmsEditor
       applySiteMeta(cms);
       setLastSavedJson(JSON.stringify(cms));
       onCmsSaved(cms);
+      void logAdminAction({
+        action: 'update_cms',
+        targetType: 'cms',
+        targetId: '1',
+        targetLabel: cms.brand_name || 'Website CMS',
+        details: {
+          gallery_count: cms.gallery.length,
+          instagram_count: cms.instagram_posts.length,
+          review_count: cms.reviews.length,
+        },
+      });
       onToast('success', 'Website CMS published live! Changes are now visible to all visitors.');
     } catch (err) {
       onToast('error', getErrorMessage(err, 'Failed to save CMS. Please check your connection and try again.'));

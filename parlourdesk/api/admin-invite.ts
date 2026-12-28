@@ -156,6 +156,19 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  // Best-effort audit log (non-fatal if table not yet created)
+  await supabaseAdmin
+    .from('salon_admin_audit_logs')
+    .insert({
+      actor_email: caller.email.toLowerCase(),
+      action: 'invite_admin',
+      target_type: 'admin',
+      target_id: targetEmail,
+      target_label: targetEmail,
+      details: { note, invited: true },
+    })
+    .then(() => {});
+
   return jsonResponse({
     ok: true,
     invited: true,

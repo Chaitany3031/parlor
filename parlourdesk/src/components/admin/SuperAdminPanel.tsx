@@ -19,6 +19,7 @@ import {
   Gift,
   FlaskConical,
   LayoutTemplate,
+  History,
 } from 'lucide-react';
 import {
   BarChart,
@@ -40,10 +41,12 @@ import {
 import { SAAS_PLANS } from '../../lib/config';
 import { formatDateDDMMYYYY, formatINR } from '../../lib/format';
 import { getErrorMessage, supabase } from '../../lib/supabase';
+import { logAdminAction } from '../../lib/auditLog';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { ConfirmModal } from '../ConfirmModal';
 import { ModalPortal } from '../ModalPortal';
 import { SiteCmsEditor } from './SiteCmsEditor';
+import { AdminAuditLogView } from './AdminAuditLogView';
 import { SiteCms } from '../../types/cms';
 import { mergeSiteCms } from '../../lib/defaultCms';
 
@@ -55,7 +58,7 @@ interface SuperAdminPanelProps {
 }
 
 export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }: SuperAdminPanelProps) {
-  const [adminView, setAdminView] = useState<'salons' | 'cms'>('salons');
+  const [adminView, setAdminView] = useState<'salons' | 'cms' | 'audit'>('salons');
   const [salons, setSalons] = useState<Salon[]>([]);
   const [stats, setStats] = useState<AdminSalonStat[]>([]);
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
@@ -149,6 +152,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       const next = !globalPayEnabled;
       const { error } = await supabase.rpc('set_global_payment_feature', { p_enabled: next });
       if (error) throw error;
+      void logAdminAction({
+        action: 'toggle_global_qr',
+        targetType: 'settings',
+        targetId: '1',
+        targetLabel: 'Global UPI/QR Feature',
+        details: { enabled: next },
+      });
       onToast(
         'success',
         next
@@ -173,6 +183,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         p_required: nextRequired,
       });
       if (error) throw error;
+      void logAdminAction({
+        action: 'toggle_free_access',
+        targetType: 'salon',
+        targetId: salon.id,
+        targetLabel: `${salon.salon_name} (${salon.salon_code})`,
+        details: { free_access: !nextRequired },
+      });
       onToast(
         'success',
         nextRequired
@@ -196,6 +213,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         p_enabled: next,
       });
       if (error) throw error;
+      void logAdminAction({
+        action: 'toggle_salon_qr',
+        targetType: 'salon',
+        targetId: salon.id,
+        targetLabel: `${salon.salon_name} (${salon.salon_code})`,
+        details: { qr_enabled: next },
+      });
       onToast(
         'success',
         next
@@ -237,6 +261,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
     try {
       const { error } = await supabase.rpc('activate_salon_plan', { p_salon_id: salon.id, p_days: 30 });
       if (error) throw error;
+      void logAdminAction({
+        action: 'activate_salon',
+        targetType: 'salon',
+        targetId: salon.id,
+        targetLabel: `${salon.salon_name} (${salon.salon_code})`,
+        details: { days: 30, plan: salon.plan },
+      });
       onToast('success', `${salon.salon_name} activated for 30 days!`);
       await loadAll();
     } catch (err) {
@@ -251,6 +282,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
     try {
       const { error } = await supabase.rpc('extend_salon_trial', { p_salon_id: salon.id, p_days: 7 });
       if (error) throw error;
+      void logAdminAction({
+        action: 'extend_trial',
+        targetType: 'salon',
+        targetId: salon.id,
+        targetLabel: `${salon.salon_name} (${salon.salon_code})`,
+        details: { days: 7 },
+      });
       onToast('success', `${salon.salon_name} trial extended by +7 days.`);
       await loadAll();
     } catch (err) {
@@ -270,6 +308,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         p_reason: suspendReason.trim() || 'Suspended by administrator',
       });
       if (error) throw error;
+      void logAdminAction({
+        action: 'suspend_salon',
+        targetType: 'salon',
+        targetId: suspendTarget.id,
+        targetLabel: `${suspendTarget.salon_name} (${suspendTarget.salon_code})`,
+        details: { reason: suspendReason.trim() || 'Suspended by administrator' },
+      });
       onToast('success', `${suspendTarget.salon_name} suspended (lockout screen enabled).`);
       setSuspendTarget(null);
       setSuspendReason('');
@@ -290,6 +335,12 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         p_reason: null,
       });
       if (error) throw error;
+      void logAdminAction({
+        action: 'unsuspend_salon',
+        targetType: 'salon',
+        targetId: salon.id,
+        targetLabel: `${salon.salon_name} (${salon.salon_code})`,
+      });
       onToast('success', `${salon.salon_name} unsuspended!`);
       await loadAll();
     } catch (err) {
@@ -305,6 +356,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
     try {
       const { error } = await supabase.rpc('delete_salon_permanently', { p_salon_id: deleteTarget.id });
       if (error) throw error;
+      void logAdminAction({
+        action: 'delete_salon',
+        targetType: 'salon',
+        targetId: deleteTarget.id,
+        targetLabel: `${deleteTarget.salon_name} (${deleteTarget.salon_code})`,
+        details: { owner_email: deleteTarget.email, city: deleteTarget.city },
+      });
       onToast('success', `${deleteTarget.salon_name} and all its records permanently deleted.`);
       setDeleteTarget(null);
       await loadAll();
@@ -320,6 +378,14 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
     try {
       const { error } = await supabase.rpc('approve_payment_request', { p_request_id: req.id });
       if (error) throw error;
+      const targetSalon = salonMap.get(req.salon_id);
+      void logAdminAction({
+        action: 'approve_payment',
+        targetType: 'payment_request',
+        targetId: req.id,
+        targetLabel: targetSalon ? `${targetSalon.salon_name} (${targetSalon.salon_code})` : req.salon_id,
+        details: { plan: req.plan, amount: req.amount, reference: req.reference_note || '' },
+      });
       onToast('success', 'Payment approved & salon activated for 30 days!');
       await loadAll();
     } catch (err) {
@@ -337,6 +403,14 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         .update({ status: 'rejected' })
         .eq('id', req.id);
       if (error) throw error;
+      const targetSalon = salonMap.get(req.salon_id);
+      void logAdminAction({
+        action: 'reject_payment',
+        targetType: 'payment_request',
+        targetId: req.id,
+        targetLabel: targetSalon ? `${targetSalon.salon_name} (${targetSalon.salon_code})` : req.salon_id,
+        details: { plan: req.plan, amount: req.amount },
+      });
       onToast('info', 'Payment request rejected.');
       await loadAll();
     } catch (err) {
@@ -362,6 +436,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         ? await supabase.from('salon_platform_settings').update(payload).eq('id', 1)
         : await supabase.from('salon_platform_settings').upsert({ id: 1, ...payload });
       if (error) throw error;
+      void logAdminAction({
+        action: 'update_settings',
+        targetType: 'settings',
+        targetId: '1',
+        targetLabel: 'Platform Billing & Support',
+        details: { support_phone: supportPhone.trim(), support_email: supportEmail.trim() },
+      });
       onToast('success', 'Platform payment links & support settings saved!');
       await loadAll();
     } catch (err) {
@@ -384,6 +465,13 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
         { onConflict: 'email' }
       );
       if (error) throw error;
+      void logAdminAction({
+        action: 'add_admin',
+        targetType: 'admin',
+        targetId: em,
+        targetLabel: em,
+        details: { note: newAdminNote.trim() || 'Admin' },
+      });
       setNewAdminEmail('');
       setNewAdminNote('');
       onToast('success', `${em} added to Admin allowlist!`);
@@ -463,6 +551,12 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
       onToast('error', error.message);
       return;
     }
+    void logAdminAction({
+      action: 'remove_admin',
+      targetType: 'admin',
+      targetId: email,
+      targetLabel: email,
+    });
     onToast('success', `${email} removed.`);
     await loadAll();
   }
@@ -524,9 +618,21 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
           >
             <LayoutTemplate className="h-4 w-4" /> Website CMS (Logo, Favicon, Gallery &amp; Reviews)
           </button>
+          <button
+            onClick={() => setAdminView('audit')}
+            className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold transition ${
+              adminView === 'audit'
+                ? 'bg-gradient-to-r from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]'
+                : 'glass-card text-white/75 hover:text-white'
+            }`}
+          >
+            <History className="h-4 w-4" /> Audit Log
+          </button>
         </div>
 
-        {adminView === 'cms' ? (
+        {adminView === 'audit' ? (
+          <AdminAuditLogView onToast={onToast} />
+        ) : adminView === 'cms' ? (
           <SiteCmsEditor
             initialCms={mergeSiteCms(settings?.site_cms as Partial<SiteCms> | null)}
             onCmsSaved={(cms) => {

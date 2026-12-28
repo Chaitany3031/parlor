@@ -1531,5 +1531,71 @@ $$;
 
 grant execute on function public.update_site_cms(jsonb) to authenticated;
 
+-- ----------------------------------------------------------------------------
+-- 11. Super Admin Audit Log (append-only trail of sensitive admin actions)
+-- ----------------------------------------------------------------------------
+create table if not exists public.salon_admin_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_email text not null,
+  action text not null,
+  target_type text not null default 'system',
+  target_id text,
+  target_label text,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_salon_admin_audit_created_at
+  on public.salon_admin_audit_logs (created_at desc);
+
+alter table public.salon_admin_audit_logs enable row level security;
+
+drop policy if exists "audit_logs_admin_select" on public.salon_admin_audit_logs;
+create policy "audit_logs_admin_select" on public.salon_admin_audit_logs
+  for select using (public.is_salon_super_admin());
+
+drop policy if exists "audit_logs_admin_insert" on public.salon_admin_audit_logs;
+create policy "audit_logs_admin_insert" on public.salon_admin_audit_logs
+  for insert with check (public.is_salon_super_admin());
+
+-- No UPDATE or DELETE policies: audit logs are strictly append-only.
+
+create or replace function public.log_admin_action(
+  p_action text,
+  p_target_type text default 'system',
+  p_target_id text default null,
+  p_target_label text default null,
+  p_details jsonb default '{}'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text;
+begin
+  if not public.is_salon_super_admin() then
+    raise exception 'Unauthorized: Super Admin access required.';
+  end if;
+
+  v_email := lower(coalesce(auth.jwt() ->> 'email', 'unknown'));
+
+  insert into public.salon_admin_audit_logs (
+    actor_email, action, target_type, target_id, target_label, details
+  )
+  values (
+    v_email,
+    coalesce(nullif(trim(p_action), ''), 'unknown'),
+    coalesce(nullif(trim(p_target_type), ''), 'system'),
+    p_target_id,
+    p_target_label,
+    coalesce(p_details, '{}'::jsonb)
+  );
+end;
+$$;
+
+grant execute on function public.log_admin_action(text, text, text, text, jsonb) to authenticated;
+
 -- Done! Reload schema cache so PostgREST sees new tables & RPCs right away.
 notify pgrst, 'reload schema';

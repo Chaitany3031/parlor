@@ -179,6 +179,17 @@ export interface AdminSalonStat {
   month_income: number;
 }
 
+export interface AdminAuditLog {
+  id: string;
+  actor_email: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  target_label: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
 export interface ClientPortalData {
   error?: string;
   salon: {
