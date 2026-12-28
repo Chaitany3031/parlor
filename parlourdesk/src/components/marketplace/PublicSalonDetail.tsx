@@ -237,58 +237,68 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
   const { salon, stylists, reviews } = data;
 
   return (
-    <div className="hero-mesh min-h-screen pb-20 text-white">
-      <header className="sticky top-0 z-40 border-b border-white/8 bg-[#0B090C]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+    <div className="hero-mesh min-h-screen w-full overflow-x-clip pb-28 text-white lg:pb-20">
+      <header className="sticky top-0 z-40 border-b border-white/8 bg-[#0B090C]/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 px-3 py-1.5 text-xs font-semibold text-white/80 hover:bg-white/5"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 px-3 py-1.5 text-xs font-semibold text-white/85 hover:bg-white/5"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to Salons
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" /> <span>Salons</span>
           </button>
+          <span className="truncate font-display text-xs font-bold text-white/80 sm:hidden">
+            {salon.salon_name}
+          </span>
           <button
             onClick={handleShare}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#F2A7C3]/30 bg-[#F2A7C3]/10 px-3 py-1.5 text-xs font-bold text-[#F2A7C3]"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#F2A7C3]/30 bg-[#F2A7C3]/10 px-3 py-1.5 text-xs font-bold text-[#F2A7C3]"
           >
-            <Share2 className="h-3.5 w-3.5" /> Share Link
+            <Share2 className="h-3.5 w-3.5 shrink-0" /> <span>Share</span>
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 space-y-6 animate-fade-up">
+      <main className="mx-auto max-w-6xl px-3.5 pt-4 sm:px-6 sm:pt-6 space-y-5 sm:space-y-6 animate-fade-up">
         {/* Salon Hero */}
-        <div className="glass-card-strong rounded-3xl p-6 sm:p-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
+        <div className="glass-card-strong rounded-3xl p-4 sm:p-8 flex flex-col gap-4 sm:gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5 sm:gap-4">
             {salon.logo_url ? (
-              <img src={salon.logo_url} alt={salon.salon_name} className="h-16 w-16 rounded-2xl border border-[#E8C67D]/40 object-cover" />
+              <img
+                src={salon.logo_url}
+                alt={salon.salon_name}
+                className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-2xl border border-[#E8C67D]/40 object-cover"
+              />
             ) : (
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]">
-                <Sparkles className="h-8 w-8" />
+              <div className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]">
+                <Sparkles className="h-7 w-7 sm:h-8 sm:w-8" />
               </div>
             )}
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">{salon.salon_name}</h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#E8C67D]/15 px-2.5 py-0.5 text-xs font-bold text-[#E8C67D]">
-                  <Star className="h-3.5 w-3.5 fill-current" /> {avgRating || 'New'} ({reviews.length})
+                <h1 className="font-display text-xl sm:text-3xl font-bold leading-tight text-white break-words">
+                  {salon.salon_name}
+                </h1>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E8C67D]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#E8C67D]">
+                  <Star className="h-3 w-3 fill-current" /> {avgRating || 'New'} ({reviews.length})
                 </span>
               </div>
-              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-white/65">
-                <MapPin className="h-3.5 w-3.5 text-[#F2A7C3]" /> {salon.address ? `${salon.address}, ${salon.city}` : salon.city}
+              <p className="mt-1.5 flex items-start gap-1.5 text-xs text-white/65 break-words">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F2A7C3]" />
+                <span>{salon.address ? `${salon.address}, ${salon.city}` : salon.city}</span>
               </p>
-              <p className="mt-1 flex items-center gap-3 text-xs text-white/55">
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 text-[#E8C67D]" /> {salon.open_time} – {salon.close_time}
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/55">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-[#E8C67D]" /> {salon.open_time} – {salon.close_time}
                 </span>
                 <span className="font-mono text-[#F2A7C3]">Code: {salon.salon_code}</span>
-              </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 md:flex md:shrink-0">
             <a
               href={`tel:+91${salon.phone}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10"
             >
               <Phone className="h-4 w-4 text-[#E8C67D]" /> Call
             </a>
@@ -296,7 +306,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
               href={buildWhatsAppUrl(salon.phone, `Hi ${salon.salon_name}, I found you on ParlourDesk and would like to enquire about services! ✨`)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
             >
               <MessageCircle className="h-4 w-4" /> WhatsApp
             </a>
@@ -347,30 +357,32 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
         )}
 
         {/* Services / Reviews Switcher */}
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto">
           <button
             onClick={() => setTab('services')}
-            className={`rounded-xl px-5 py-2.5 text-xs font-bold transition ${
+            className={`min-h-[44px] rounded-xl px-3 sm:px-5 py-2.5 text-xs font-bold transition ${
               tab === 'services' ? 'bg-gradient-to-r from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]' : 'glass-card text-white/75'
             }`}
           >
-            Services &amp; Slot Booking ({data.services.length})
+            <span className="sm:hidden">Services ({data.services.length})</span>
+            <span className="hidden sm:inline">Services &amp; Slot Booking ({data.services.length})</span>
           </button>
           <button
             onClick={() => setTab('reviews')}
-            className={`rounded-xl px-5 py-2.5 text-xs font-bold transition ${
+            className={`min-h-[44px] rounded-xl px-3 sm:px-5 py-2.5 text-xs font-bold transition ${
               tab === 'reviews' ? 'bg-gradient-to-r from-[#F2A7C3] to-[#E8C67D] text-[#0B090C]' : 'glass-card text-white/75'
             }`}
           >
-            Customer Reviews ({reviews.length})
+            <span className="sm:hidden">Reviews ({reviews.length})</span>
+            <span className="hidden sm:inline">Customer Reviews ({reviews.length})</span>
           </button>
         </div>
 
         {tab === 'services' ? (
           <div className="grid gap-6 lg:grid-cols-3">
             {/* Service List */}
-            <div className="lg:col-span-2 space-y-4">
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <div className="min-w-0 lg:col-span-2 space-y-4">
+              <div className="-mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:px-0">
                 {categories.map((cat) => (
                   <button
                     key={cat}
@@ -410,11 +422,11 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                             )}
                           </div>
                         )}
-                        <div className="p-4">
+                        <div className="p-4 min-w-0">
                           <div className="flex items-start justify-between gap-2">
-                            <div>
+                            <div className="min-w-0">
                               <p className="text-[10px] font-bold uppercase text-[#F2A7C3]">{s.category}</p>
-                              <h3 className="text-sm font-bold text-white">{s.name}</h3>
+                              <h3 className="text-sm font-bold text-white break-words">{s.name}</h3>
                             </div>
                             <span className="shrink-0 text-sm font-extrabold text-emerald-300">{formatINR(s.price)}</span>
                           </div>
@@ -440,17 +452,17 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                   </h2>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {stylists.map((st) => (
-                      <div key={st.id} className="glass-card flex items-center gap-3 rounded-2xl p-3.5">
+                      <div key={st.id} className="glass-card flex min-w-0 items-center gap-3 rounded-2xl p-3.5">
                         {st.photo_url ? (
-                          <img src={st.photo_url} alt={st.name} className="h-11 w-11 rounded-xl object-cover" />
+                          <img src={st.photo_url} alt={st.name} className="h-11 w-11 shrink-0 rounded-xl object-cover" />
                         ) : (
-                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2A7C3]/15 text-[#F2A7C3]">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F2A7C3]/15 text-[#F2A7C3]">
                             <Scissors className="h-4 w-4" />
                           </div>
                         )}
-                        <div>
-                          <p className="text-sm font-bold text-white">{st.name}</p>
-                          <p className="text-[11px] text-[#F2A7C3]">{st.speciality}</p>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-white">{st.name}</p>
+                          <p className="truncate text-[11px] text-[#F2A7C3]">{st.speciality}</p>
                         </div>
                       </div>
                     ))}
@@ -460,20 +472,21 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
             </div>
 
             {/* Sticky Booking Summary Panel */}
-            <div>
-              <form onSubmit={handleBook} className="glass-card-strong sticky top-20 rounded-3xl p-5 space-y-3.5">
+            <div id="booking-panel" className="min-w-0 scroll-mt-20">
+              <form onSubmit={handleBook} className="glass-card-strong rounded-3xl p-4 sm:p-5 space-y-3.5 lg:sticky lg:top-20">
                 <h2 className="flex items-center gap-2 text-base font-bold text-white">
                   <CalendarCheck className="h-4 w-4 text-[#F2A7C3]" /> Book Appointment
                 </h2>
 
                 {chosenServices.length === 0 ? (
-                  <p className="rounded-xl bg-black/35 p-3 text-xs text-white/50">
-                    Tap one or more services on the left to build your booking.
+                  <p className="rounded-xl bg-black/35 p-3 text-xs text-white/55">
+                    <span className="lg:hidden">Tap one or more services above to build your booking.</span>
+                    <span className="hidden lg:inline">Tap one or more services on the left to build your booking.</span>
                   </p>
                 ) : (
                   <div className="space-y-1.5 rounded-xl bg-black/35 p-3 text-xs">
                     {chosenServices.map((s) => (
-                      <div key={s.id} className="flex justify-between gap-2">
+                      <div key={s.id} className="flex min-w-0 justify-between gap-2">
                         <span className="truncate text-white/80">{s.name}</span>
                         <span className="font-bold text-emerald-300 shrink-0">{formatINR(s.price)}</span>
                       </div>
@@ -485,21 +498,21 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="min-w-0">
                     <label className="mb-1 block text-[11px] font-semibold text-white/65">Date</label>
                     <input
                       type="date"
-                      className="input-dark text-xs"
+                      className="input-dark min-h-[44px] text-base sm:min-h-0 sm:text-xs"
                       min={todayISO()}
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
                       required
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="mb-1 block text-[11px] font-semibold text-white/65">Stylist</label>
-                    <select className="input-dark text-xs" value={stylistId} onChange={(e) => setStylistId(e.target.value)}>
+                    <select className="input-dark min-h-[44px] text-base sm:min-h-0 sm:text-xs" value={stylistId} onChange={(e) => setStylistId(e.target.value)}>
                       <option value="">Any Stylist</option>
                       {stylists.map((st) => (
                         <option key={st.id} value={st.id}>{st.name}</option>
@@ -510,7 +523,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
 
                 <div>
                   <label className="mb-1.5 block text-[11px] font-semibold text-white/65">Time Slot</label>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                     {APPOINTMENT_TIME_SLOTS.map((slot) => {
                       const booked = takenSlots.has(slot);
                       const active = timeSlot === slot;
@@ -520,7 +533,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                           type="button"
                           disabled={booked}
                           onClick={() => setTimeSlot(slot)}
-                          className={`rounded-lg py-1.5 text-[10px] font-bold transition ${
+                          className={`min-h-[38px] rounded-lg px-1 py-1.5 text-[11px] font-bold transition ${
                             booked
                               ? 'bg-white/[0.03] text-white/25 line-through cursor-not-allowed'
                               : active
@@ -536,21 +549,23 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                 </div>
 
                 <input
-                  className="input-dark text-xs"
+                  className="input-dark min-h-[44px] text-base sm:min-h-0 sm:text-xs"
                   placeholder="Your full name *"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
                   required
                 />
                 <input
-                  className="input-dark text-xs"
+                  type="tel"
+                  inputMode="numeric"
+                  className="input-dark min-h-[44px] text-base sm:min-h-0 sm:text-xs"
                   placeholder="10-digit mobile (+91) *"
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
                   required
                 />
                 <input
-                  className="input-dark text-xs"
+                  className="input-dark min-h-[44px] text-base sm:min-h-0 sm:text-xs"
                   placeholder="Notes / preference (optional)"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -559,7 +574,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                 <button
                   type="submit"
                   disabled={bookingBusy || chosenServices.length === 0}
-                  className="btn-primary w-full rounded-xl py-3 text-sm"
+                  className="btn-primary min-h-[46px] w-full rounded-xl py-3 text-sm"
                 >
                   {bookingBusy ? 'Booking...' : `Request Booking · ${formatINR(totalPrice)}`}
                 </button>
@@ -568,7 +583,7 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
           </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2 space-y-3">
+            <div className="min-w-0 lg:col-span-2 space-y-3">
               {reviews.length === 0 ? (
                 <div className="glass-card rounded-3xl p-10 text-center text-sm text-white/55">
                   No reviews yet. Be the first to review {salon.salon_name}!
@@ -611,20 +626,20 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
                   ))}
                 </div>
                 <input
-                  className="input-dark text-xs"
+                  className="input-dark min-h-[44px] text-base sm:min-h-0 sm:text-xs"
                   placeholder="Your name *"
                   value={reviewerName}
                   onChange={(e) => setReviewerName(e.target.value)}
                   required
                 />
                 <textarea
-                  className="input-dark min-h-[88px] text-xs"
+                  className="input-dark min-h-[96px] text-base sm:text-xs"
                   placeholder="Share your experience..."
                   value={reviewText}
                   onChange={(e) => setReviewText(e.target.value)}
                   required
                 />
-                <button type="submit" disabled={reviewBusy} className="btn-primary w-full rounded-xl py-2.5 text-xs">
+                <button type="submit" disabled={reviewBusy} className="btn-primary min-h-[44px] w-full rounded-xl py-2.5 text-xs">
                   {reviewBusy ? 'Posting...' : 'Submit Review'}
                 </button>
               </form>
@@ -632,6 +647,27 @@ export function PublicSalonDetail({ salonCode, onBack, onToast }: PublicSalonDet
           </div>
         )}
       </main>
+
+      {/* Sticky Mobile Checkout Bar when services are selected */}
+      {tab === 'services' && chosenServices.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#F2A7C3]/25 bg-[#0D0A0F]/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-white/60">
+                {chosenServices.length} service{chosenServices.length === 1 ? '' : 's'} · {totalDuration}m
+              </p>
+              <p className="text-base font-extrabold text-[#E8C67D]">{formatINR(totalPrice)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => document.getElementById('booking-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="btn-primary shrink-0 rounded-xl px-5 py-2.5 text-xs"
+            >
+              Book Now ↓
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
