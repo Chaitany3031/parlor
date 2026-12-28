@@ -27,6 +27,7 @@ import { ToastContainer, ToastItem, ToastType } from './components/Toast';
 import { DatabaseSetupScreen } from './components/DatabaseSetupScreen';
 import { LandingPage } from './components/LandingPage';
 import { AuthPage } from './components/AuthPage';
+import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { ClientPortal } from './components/ClientPortal';
 import { SuspendedScreen } from './components/SuspendedScreen';
 import { SuperAdminPanel } from './components/admin/SuperAdminPanel';
@@ -47,9 +48,21 @@ import { ReportsView } from './components/owner/ReportsView';
 import { SubscriptionView } from './components/owner/SubscriptionView';
 import { SettingsView } from './components/owner/SettingsView';
 
-type AppRoute = 'boot' | 'setup' | 'landing' | 'explore' | 'salon_detail' | 'auth' | 'client' | 'admin' | 'owner';
+type AppRoute =
+  | 'boot'
+  | 'setup'
+  | 'landing'
+  | 'explore'
+  | 'salon_detail'
+  | 'auth'
+  | 'reset_password'
+  | 'client'
+  | 'admin'
+  | 'owner';
 
-function parsePathRoute(pathname: string): { kind: 'explore' | 'salon_detail' | 'login' | 'signup' | 'client' | 'home'; code?: string } {
+function parsePathRoute(
+  pathname: string
+): { kind: 'explore' | 'salon_detail' | 'login' | 'signup' | 'client' | 'reset_password' | 'home'; code?: string } {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/explore' || clean === '/salons') return { kind: 'explore' };
   const salonMatch = clean.match(/^\/salon\/([a-zA-Z0-9_-]+)$/);
@@ -57,7 +70,15 @@ function parsePathRoute(pathname: string): { kind: 'explore' | 'salon_detail' | 
   if (clean === '/login') return { kind: 'login' };
   if (clean === '/register' || clean === '/become-partner' || clean === '/signup') return { kind: 'signup' };
   if (clean === '/client') return { kind: 'client' };
+  if (clean === '/reset-password') return { kind: 'reset_password' };
   return { kind: 'home' };
+}
+
+function getRecoveryHashKind(): 'invite' | 'recovery' | null {
+  const hash = window.location.hash || '';
+  if (hash.includes('type=invite')) return 'invite';
+  if (hash.includes('type=recovery')) return 'recovery';
+  return null;
 }
 
 function pushUrl(path: string) {
@@ -74,6 +95,8 @@ export function App() {
 
   const [authTab, setAuthTab] = useState<'login' | 'signup' | 'client'>('login');
   const [signupPlan, setSignupPlan] = useState<SaasPlan>('pro');
+  const [recoveryKind, setRecoveryKind] = useState<'invite' | 'recovery'>('recovery');
+  const [hasRecoverySession, setHasRecoverySession] = useState(false);
 
   const [userEmail, setUserEmail] = useState('');
   const [salon, setSalon] = useState<Salon | null>(null);
@@ -202,8 +225,9 @@ export function App() {
     };
   }, [route, salon?.id, onToast]);
 
-  const resolveAuthenticatedUser = useCallback(async () => {
+  const resolveAuthenticatedUser = useCallback(async (ignoreResetRoute = false) => {
     const parsed = parsePathRoute(window.location.pathname);
+    const hashKind = getRecoveryHashKind();
 
     // Public shareable marketplace links always load cleanly without forcing sign-out
     if (parsed.kind === 'explore') {
@@ -219,6 +243,14 @@ export function App() {
     const {
       data: { session },
     } = await supabase.auth.getSession();
+
+    // Handle password reset & admin invite links BEFORE auto-redirecting into dashboard
+    if (!ignoreResetRoute && (parsed.kind === 'reset_password' || hashKind)) {
+      if (hashKind) setRecoveryKind(hashKind);
+      setHasRecoverySession(Boolean(session?.user));
+      setRoute('reset_password');
+      return;
+    }
 
     if (!session?.user) {
       setSalon(null);
@@ -315,11 +347,23 @@ export function App() {
     void checkDatabaseAndBoot();
   }, [checkDatabaseAndBoot]);
 
-  // Keep UI clean if session expires or user signs out in another tab
+  // Keep UI clean if session expires or user opens a password recovery / invite link
   useEffect(() => {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryKind('recovery');
+        setHasRecoverySession(Boolean(session?.user));
+        setRoute('reset_password');
+        return;
+      }
+      if (event === 'SIGNED_IN' && getRecoveryHashKind()) {
+        setRecoveryKind(getRecoveryHashKind() || 'recovery');
+        setHasRecoverySession(Boolean(session?.user));
+        setRoute('reset_password');
+        return;
+      }
       if (event === 'SIGNED_OUT' && !session) {
         setSalon(null);
         setUserEmail('');
@@ -453,7 +497,7 @@ export function App() {
           initialTab={authTab}
           initialPlan={signupPlan}
           onBack={goLanding}
-          onOwnerAuthSuccess={resolveAuthenticatedUser}
+          onOwnerAuthSuccess={() => resolveAuthenticatedUser(true)}
           onClientPortalSuccess={(data) => {
             setPortalData(data);
             setRoute('client');
@@ -461,6 +505,23 @@ export function App() {
           onToast={onToast}
           canInstall={pwa.canInstall}
           onInstallApp={() => void handleInstallApp()}
+        />
+      )}
+
+      {route === 'reset_password' && (
+        <ResetPasswordPage
+          isInvite={recoveryKind === 'invite'}
+          hasSession={hasRecoverySession}
+          onComplete={async () => {
+            if (window.location.hash) {
+              window.history.replaceState({}, '', window.location.pathname);
+            }
+            pushUrl('/');
+            await resolveAuthenticatedUser(true);
+          }}
+          onRequestNewLink={() => goAuth('login')}
+          onBackHome={goLanding}
+          onToast={onToast}
         />
       )}
 
@@ -532,6 +593,7 @@ export function App() {
                 <ClientsView
                   salon={salon}
                   clients={clients}
+                  services={services}
                   stylists={stylists}
                   packages={packages}
                   payments={payments}

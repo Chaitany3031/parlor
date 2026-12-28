@@ -81,9 +81,11 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
   const [supportEmail, setSupportEmail] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Add admin email
+  // Add / Invite admin email
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminNote, setNewAdminNote] = useState('');
+  const [invitingAdmin, setInvitingAdmin] = useState(false);
+  const [inviteSetupHint, setInviteSetupHint] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -369,22 +371,86 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
     }
   }
 
+  async function handleAddAdminAllowlistOnly() {
+    const em = newAdminEmail.trim().toLowerCase();
+    if (!em.includes('@')) {
+      onToast('error', 'Enter a valid email address.');
+      return;
+    }
+    setInvitingAdmin(true);
+    try {
+      const { error } = await supabase.from('salon_platform_admins').upsert(
+        { email: em, note: newAdminNote.trim() || 'Admin' },
+        { onConflict: 'email' }
+      );
+      if (error) throw error;
+      setNewAdminEmail('');
+      setNewAdminNote('');
+      onToast('success', `${em} added to Admin allowlist!`);
+      await loadAll();
+    } catch (err) {
+      onToast('error', getErrorMessage(err, 'Failed to add admin email.'));
+    } finally {
+      setInvitingAdmin(false);
+    }
+  }
+
   async function handleAddAdmin(e: FormEvent) {
     e.preventDefault();
     const em = newAdminEmail.trim().toLowerCase();
     if (!em.includes('@')) return;
-    const { error } = await supabase.from('salon_platform_admins').insert({
-      email: em,
-      note: newAdminNote.trim() || 'Admin',
-    });
-    if (error) {
-      onToast('error', error.message);
-      return;
+    setInvitingAdmin(true);
+    setInviteSetupHint(null);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        onToast('error', 'Session expired. Please sign in again.');
+        return;
+      }
+
+      const resp = await fetch('/api/admin-invite', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          email: em,
+          note: newAdminNote.trim() || 'Admin',
+          redirectTo: `${window.location.origin}/reset-password`,
+        }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as {
+        code?: string;
+        error?: string;
+        message?: string;
+        allowlisted?: boolean;
+      };
+
+      if (!resp.ok) {
+        if (json.code === 'MISSING_SERVICE_KEY') {
+          setInviteSetupHint(
+            json.error ||
+              'Add SUPABASE_SERVICE_ROLE_KEY in Vercel → Project Settings → Environment Variables and redeploy.'
+          );
+          return;
+        }
+        onToast('error', json.error || `Invite failed (HTTP ${resp.status}).`);
+        if (json.allowlisted) await loadAll();
+        return;
+      }
+
+      setNewAdminEmail('');
+      setNewAdminNote('');
+      onToast('success', json.message || `Invite sent to ${em}!`);
+      await loadAll();
+    } catch (err) {
+      onToast('error', getErrorMessage(err, 'Could not reach /api/admin-invite.'));
+    } finally {
+      setInvitingAdmin(false);
     }
-    setNewAdminEmail('');
-    setNewAdminNote('');
-    onToast('success', `${em} granted Super Admin access!`);
-    await loadAll();
   }
 
   async function handleRemoveAdmin(email: string) {
@@ -817,31 +883,53 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
                 <UserPlus className="h-4 w-4 text-[#F2A7C3]" /> Super Admin Access Emails
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-white/60">
-                <strong className="text-white/85">2-step secure flow:</strong> (1) Add the email below to grant Admin
-                Panel access. (2) Create their login &amp; password in{' '}
-                <strong className="text-[#E8C67D]">Supabase Dashboard → Authentication → Users → Add user</strong> (turn
-                on Auto Confirm). Passwords are never stored in this table.
+                <strong className="text-white/85">One-click secure invite:</strong> Enter an email and click{' '}
+                <strong className="text-[#E8C67D]">Send Invite</strong> — they receive a Supabase email link to set
+                their own password and land straight in this Admin Panel (zero passwords stored in tables).
               </p>
             </div>
-            <form onSubmit={handleAddAdmin} className="flex flex-col gap-2 sm:flex-row">
-              <input
-                type="email"
-                className="input-dark text-xs flex-1"
-                placeholder="founder@yourdomain.com"
-                value={newAdminEmail}
-                onChange={(e) => setNewAdminEmail(e.target.value)}
-                required
-              />
-              <input
-                className="input-dark text-xs sm:w-32"
-                placeholder="Role note"
-                value={newAdminNote}
-                onChange={(e) => setNewAdminNote(e.target.value)}
-              />
-              <button type="submit" className="btn-primary inline-flex items-center justify-center gap-1 rounded-xl px-4 py-2 text-xs shrink-0">
-                <Plus className="h-3.5 w-3.5" /> Add
-              </button>
+            <form onSubmit={handleAddAdmin} className="space-y-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="email"
+                  className="input-dark text-xs flex-1"
+                  placeholder="founder@yourdomain.com"
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  required
+                />
+                <input
+                  className="input-dark text-xs sm:w-32"
+                  placeholder="Role note"
+                  value={newAdminNote}
+                  onChange={(e) => setNewAdminNote(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={invitingAdmin}
+                  className="btn-primary inline-flex items-center justify-center gap-1 rounded-xl px-4 py-2 text-xs shrink-0 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" /> {invitingAdmin ? 'Sending...' : 'Send Invite'}
+                </button>
+                <button
+                  type="button"
+                  disabled={invitingAdmin}
+                  onClick={() => void handleAddAdminAllowlistOnly()}
+                  className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-white/80 hover:bg-white/10 disabled:opacity-50"
+                >
+                  Allowlist Only
+                </button>
+              </div>
             </form>
+            {inviteSetupHint && (
+              <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100">
+                <strong className="text-amber-300">1-time Vercel setup needed for email invites:</strong>{' '}
+                {inviteSetupHint} Until then, use <strong>Allowlist Only</strong> and create the user in{' '}
+                <strong>Supabase → Authentication → Users → Add user</strong> (Auto Confirm ON).
+              </div>
+            )}
             <div className="space-y-2">
               {admins.map((a) => (
                 <div key={a.email} className="flex items-center justify-between rounded-xl bg-black/35 px-3.5 py-2 text-xs">

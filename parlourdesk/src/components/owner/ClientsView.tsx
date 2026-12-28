@@ -20,6 +20,7 @@ import {
   ReceiptData,
   Salon,
   SalonPayment,
+  SalonService,
   SalonVisit,
   ServicePackage,
   Stylist,
@@ -48,10 +49,12 @@ import {
 import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
 import { ModalPortal } from '../ModalPortal';
 import { ConfirmModal } from '../ConfirmModal';
+import { WalkinBillModal } from './WalkinBillModal';
 
 interface ClientsViewProps {
   salon: Salon;
   clients: Client[];
+  services: SalonService[];
   stylists: Stylist[];
   packages: ServicePackage[];
   payments: SalonPayment[];
@@ -64,6 +67,7 @@ interface ClientsViewProps {
 export function ClientsView({
   salon,
   clients,
+  services,
   stylists,
   packages,
   payments,
@@ -78,6 +82,8 @@ export function ClientsView({
   const [editing, setEditing] = useState<Client | null>(null);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+  const [billOpen, setBillOpen] = useState(false);
+  const [billClient, setBillClient] = useState<Client | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -363,9 +369,21 @@ export function ClientsView({
           <h1 className="font-display text-2xl font-bold text-white">Clients &amp; Members</h1>
           <p className="text-xs text-white/55">{clients.length} registered clients in {salon.salon_name}</p>
         </div>
-        <button onClick={openAdd} className="btn-primary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm">
-          <UserPlus className="h-4 w-4" /> Add Client
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => {
+              setBillClient(null);
+              setBillOpen(true);
+            }}
+            disabled={clients.length === 0}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E8C67D]/40 bg-[#E8C67D]/15 px-4 py-2.5 text-sm font-bold text-[#E8C67D] hover:bg-[#E8C67D]/25 transition disabled:opacity-40"
+          >
+            <Receipt className="h-4 w-4" /> New Bill
+          </button>
+          <button onClick={openAdd} className="btn-primary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm">
+            <UserPlus className="h-4 w-4" /> Add Client
+          </button>
+        </div>
       </div>
 
       {/* Search & Filters */}
@@ -467,6 +485,16 @@ export function ClientsView({
                     {st && <p className="text-[10px] text-[#E8C67D]">Stylist: {st.name}</p>}
                   </div>
                   <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      onClick={() => {
+                        setBillClient(c);
+                        setBillOpen(true);
+                      }}
+                      className="rounded-lg bg-[#E8C67D]/15 p-1.5 text-[#E8C67D] hover:bg-[#E8C67D]/25"
+                      title="Create itemized bill"
+                    >
+                      <Receipt className="h-3.5 w-3.5" />
+                    </button>
                     <a
                       href={buildWhatsAppUrl(
                         c.phone,
@@ -625,6 +653,17 @@ export function ClientsView({
             </div>
 
             <div className="mt-6 flex flex-wrap gap-2">
+              <button
+                onClick={() => {
+                  const target = selectedClient;
+                  setSelectedClient(null);
+                  setBillClient(target);
+                  setBillOpen(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E8C67D]/40 bg-[#E8C67D]/15 py-2.5 text-xs font-bold text-[#E8C67D] hover:bg-[#E8C67D]/25"
+              >
+                <Receipt className="h-3.5 w-3.5" /> New Bill
+              </button>
               <button
                 onClick={() => {
                   const target = selectedClient;
@@ -897,6 +936,26 @@ export function ClientsView({
             </form>
           </div>
         </ModalPortal>
+      )}
+
+      {billOpen && (
+        <WalkinBillModal
+          salon={salon}
+          client={billClient}
+          clients={clients}
+          services={services}
+          onClose={() => {
+            setBillOpen(false);
+            setBillClient(null);
+          }}
+          onBillCreated={(receipt) => {
+            setBillOpen(false);
+            setBillClient(null);
+            onShowReceipt(receipt);
+            void onRefresh();
+          }}
+          onToast={onToast}
+        />
       )}
 
       <ConfirmModal

@@ -250,6 +250,12 @@ export interface ClientPortalData {
   }>;
 }
 
+export interface ReceiptLineItem {
+  name: string;
+  qty: number;
+  unitPrice: number;
+}
+
 export interface ReceiptData {
   salonName: string;
   salonAddress: string;
@@ -263,6 +269,10 @@ export interface ReceiptData {
   mode: PaymentMode;
   paidAt: string;
   validTill: string | null;
+  items?: ReceiptLineItem[];
+  subtotal?: number;
+  discount?: number;
+  discountReason?: string;
 }
 
 export interface SalonReview {

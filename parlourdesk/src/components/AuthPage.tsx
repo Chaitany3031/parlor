@@ -37,7 +37,8 @@ export function AuthPage({
   onInstallApp,
 }: AuthPageProps) {
   const [tab, setTab] = useState<'owner' | 'client'>(initialTab === 'client' ? 'client' : 'owner');
-  const [ownerMode, setOwnerMode] = useState<'login' | 'signup'>(initialTab === 'signup' ? 'signup' : 'login');
+  const [ownerMode, setOwnerMode] = useState<'login' | 'signup' | 'forgot'>(initialTab === 'signup' ? 'signup' : 'login');
+  const [resetSent, setResetSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -74,6 +75,28 @@ export function AuthPage({
       await onOwnerAuthSuccess();
     } catch (err) {
       onToast('error', getErrorMessage(err, 'Login failed. Check your credentials.'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotPassword(e: FormEvent) {
+    e.preventDefault();
+    const em = email.trim().toLowerCase();
+    if (!em || !em.includes('@')) {
+      onToast('error', 'Enter your registered email address.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(em, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      setResetSent(true);
+      onToast('success', 'Password reset link sent! Check your inbox & spam folder.');
+    } catch (err) {
+      onToast('error', getErrorMessage(err, 'Could not send reset link. Please retry.'));
     } finally {
       setLoading(false);
     }
@@ -288,18 +311,71 @@ export function AuthPage({
             <div className="mt-5">
               <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-3">
                 <h2 className="text-lg font-bold text-white">
-                  {ownerMode === 'login' ? 'Sign in to Dashboard' : 'Start 14-Day Free Trial'}
+                  {ownerMode === 'login'
+                    ? 'Sign in to Dashboard'
+                    : ownerMode === 'forgot'
+                      ? 'Reset Password'
+                      : 'Start 14-Day Free Trial'}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setOwnerMode(ownerMode === 'login' ? 'signup' : 'login')}
+                  onClick={() => {
+                    setResetSent(false);
+                    setOwnerMode(ownerMode === 'login' ? 'signup' : 'login');
+                  }}
                   className="text-xs font-bold text-[#F2A7C3] hover:underline"
                 >
-                  {ownerMode === 'login' ? 'Create Account' : 'Already registered?'}
+                  {ownerMode === 'login' ? 'Create Account' : 'Back to Login'}
                 </button>
               </div>
 
-              {ownerMode === 'login' ? (
+              {ownerMode === 'forgot' ? (
+                resetSent ? (
+                  <div className="space-y-4 py-4 text-center">
+                    <p className="text-sm font-bold text-emerald-300">Reset link sent!</p>
+                    <p className="text-xs leading-relaxed text-white/65">
+                      We sent a password reset link to <strong className="text-white">{email.trim()}</strong>. Open
+                      it from your inbox (or spam folder) to set a new password.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetSent(false);
+                        setOwnerMode('login');
+                      }}
+                      className="btn-primary w-full rounded-xl py-2.5 text-sm"
+                    >
+                      Return to Login
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleForgotPassword} className="space-y-4">
+                    <p className="text-xs leading-relaxed text-white/60">
+                      Enter the email address for your ParlourDesk account and we’ll email you a secure password reset
+                      link.
+                    </p>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-white/70">Registered Email</label>
+                      <input
+                        type="email"
+                        className="input-dark"
+                        placeholder="owner@yoursalon.in"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm"
+                    >
+                      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                      {loading ? 'Sending Link...' : 'Send Reset Link'}
+                    </button>
+                  </form>
+                )
+              ) : ownerMode === 'login' ? (
                 <form onSubmit={handleOwnerLogin} className="space-y-4">
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-white/70">Email Address</label>
@@ -313,7 +389,19 @@ export function AuthPage({
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-white/70">Password</label>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-xs font-semibold text-white/70">Password</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetSent(false);
+                          setOwnerMode('forgot');
+                        }}
+                        className="text-[11px] font-semibold text-[#F2A7C3] hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}

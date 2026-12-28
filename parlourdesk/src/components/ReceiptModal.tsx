@@ -1,6 +1,7 @@
 import { Printer, MessageCircle, X, Sparkles, CheckCircle2 } from 'lucide-react';
 import { ReceiptData } from '../types';
 import { buildWhatsAppUrl, formatDateDDMMYYYY, formatDateTime, formatINR } from '../lib/format';
+import { ModalPortal } from './ModalPortal';
 
 export function ReceiptModal({
   receipt,
@@ -11,11 +12,26 @@ export function ReceiptModal({
 }) {
   if (!receipt) return null;
 
-  const waMessage = `✨ Payment Receipt — ${receipt.salonName}\nReceipt No: ${receipt.receiptNo}\nClient: ${receipt.clientName}\nPlan/Service: ${receipt.plan}\nAmount Paid: ${formatINR(receipt.amount)} (${receipt.mode})\nDate: ${formatDateDDMMYYYY(receipt.paidAt)}\nValid Till: ${formatDateDDMMYYYY(receipt.validTill)}\n\nThank you for visiting ${receipt.salonName}! 💖`;
+  const hasItems = Boolean(receipt.items && receipt.items.length > 0);
+  const itemsBlock = hasItems
+    ? '\n' +
+      receipt
+        .items!.map((it) => `• ${it.name}${it.qty > 1 ? ` ×${it.qty}` : ''} — ${formatINR(it.qty * it.unitPrice)}`)
+        .join('\n') +
+      (receipt.discount && receipt.discount > 0
+        ? `\nSubtotal: ${formatINR(receipt.subtotal ?? receipt.amount + receipt.discount)}\nDiscount${
+            receipt.discountReason ? ` (${receipt.discountReason})` : ''
+          }: -${formatINR(receipt.discount)}`
+        : '')
+    : '';
+
+  const waMessage = `✨ Payment Receipt — ${receipt.salonName}\nReceipt No: ${receipt.receiptNo}\nClient: ${receipt.clientName}\nPlan/Service: ${receipt.plan}${itemsBlock}\nTotal Paid: ${formatINR(receipt.amount)} (${receipt.mode})\nDate: ${formatDateDDMMYYYY(receipt.paidAt)}${
+    receipt.validTill ? `\nValid Till: ${formatDateDDMMYYYY(receipt.validTill)}` : ''
+  }\n\nThank you for visiting ${receipt.salonName}! 💖`;
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md animate-fade-up">
+    <ModalPortal zIndexClass="z-[95]" onBackdropClick={onClose}>
+      <div className="my-auto max-h-[90dvh] w-full max-w-md overflow-y-auto animate-fade-up rounded-3xl">
         <div className="print-only-area overflow-hidden rounded-3xl border border-[#E8C67D]/30 bg-white text-[#141016] shadow-2xl">
           <div className="bg-[#0B090C] px-6 py-5 text-white">
             <div className="flex items-center justify-between gap-3">
@@ -57,33 +73,67 @@ export function ReceiptModal({
             </div>
 
             <div className="mt-4 space-y-2.5 text-sm">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-black/55">Client Name</span>
-                <span className="font-semibold text-black">{receipt.clientName}</span>
+                <span className="font-semibold text-black text-right">{receipt.clientName}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-black/55">Phone</span>
                 <span className="font-medium text-black">+91 {receipt.clientPhone}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-black/55">Package / Plan</span>
-                <span className="font-semibold text-black">{receipt.plan}</span>
-              </div>
-              <div className="flex justify-between">
+              {!hasItems && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-black/55">Package / Plan</span>
+                  <span className="font-semibold text-black text-right">{receipt.plan}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
                 <span className="text-black/55">Payment Mode</span>
                 <span className="font-semibold text-black">{receipt.mode}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-black/55">Paid On</span>
-                <span className="font-medium text-black">{formatDateTime(receipt.paidAt)}</span>
+                <span className="font-medium text-black text-right">{formatDateTime(receipt.paidAt)}</span>
               </div>
               {receipt.validTill && (
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-black/55">Valid Till</span>
                   <span className="font-bold text-emerald-700">{formatDateDDMMYYYY(receipt.validTill)}</span>
                 </div>
               )}
             </div>
+
+            {hasItems && (
+              <div className="mt-4 rounded-2xl border border-black/10 bg-[#FAFAFC] p-3.5">
+                <div className="mb-2 flex justify-between border-b border-black/10 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-black/50">
+                  <span>Service / Item</span>
+                  <span>Amount</span>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  {receipt.items!.map((it, idx) => (
+                    <div key={`${it.name}-${idx}`} className="flex items-start justify-between gap-2">
+                      <span className="font-medium text-black">
+                        {it.name}
+                        {it.qty > 1 && <span className="ml-1 text-black/50">×{it.qty}</span>}
+                      </span>
+                      <span className="shrink-0 font-semibold text-black">{formatINR(it.qty * it.unitPrice)}</span>
+                    </div>
+                  ))}
+                </div>
+                {(receipt.discount ?? 0) > 0 && (
+                  <div className="mt-2.5 space-y-1 border-t border-dashed border-black/15 pt-2 text-xs">
+                    <div className="flex justify-between text-black/60">
+                      <span>Subtotal</span>
+                      <span>{formatINR(receipt.subtotal ?? receipt.amount + (receipt.discount || 0))}</span>
+                    </div>
+                    <div className="flex justify-between font-semibold text-emerald-700">
+                      <span>Discount{receipt.discountReason ? ` (${receipt.discountReason})` : ''}</span>
+                      <span>-{formatINR(receipt.discount)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="mt-5 flex items-center justify-between rounded-2xl bg-[#FAF4F7] px-4 py-3.5 border border-[#F2A7C3]/35">
               <span className="text-xs font-bold uppercase tracking-wider text-black/60">Total Paid</span>
@@ -113,6 +163,6 @@ export function ReceiptModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }
