@@ -39,6 +39,7 @@ import {
 } from '../../lib/format';
 import { DEFAULT_PLAN_PRICES, SAAS_PLANS, SKIN_TYPES } from '../../lib/config';
 import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
+import { ModalPortal } from '../ModalPortal';
 import { ConfirmModal } from '../ConfirmModal';
 
 interface ClientsViewProps {
@@ -440,8 +441,8 @@ export function ClientsView({
 
       {/* Client Profile Modal */}
       {selectedClient && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="glass-card-strong animate-fade-up max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl p-6 shadow-2xl">
+        <ModalPortal zIndexClass="z-[80]" onBackdropClick={() => setSelectedClient(null)}>
+          <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-3xl p-5 sm:p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 {selectedClient.photo_url ? (
@@ -583,13 +584,13 @@ export function ClientsView({
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Add / Edit Client Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="glass-card-strong animate-fade-up max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl p-6 shadow-2xl">
+        <ModalPortal zIndexClass="z-[85]" onBackdropClick={() => setModalOpen(false)}>
+          <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-3xl p-5 sm:p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-xl font-bold text-white">
                 {editing ? 'Edit Client' : 'Add New Client'}
@@ -758,7 +759,7 @@ export function ClientsView({
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       <ConfirmModal

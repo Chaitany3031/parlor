@@ -12,6 +12,7 @@ import {
 } from '../../lib/format';
 import { DEFAULT_PLAN_PRICES } from '../../lib/config';
 import { getErrorMessage, supabase } from '../../lib/supabase';
+import { ModalPortal } from '../ModalPortal';
 
 interface FeesViewProps {
   salon: Salon;
@@ -180,8 +181,8 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
 
       {/* Mark Paid Modal */}
       {payTarget && (
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="glass-card-strong animate-fade-up w-full max-w-md rounded-3xl p-6 shadow-2xl">
+        <ModalPortal zIndexClass="z-[85]" onBackdropClick={() => setPayTarget(null)}>
+          <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xl font-bold text-white">Collect Fee &amp; Renew</h2>
               <button onClick={() => setPayTarget(null)} className="rounded-lg p-1 text-white/50 hover:bg-white/10">
@@ -243,7 +244,7 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

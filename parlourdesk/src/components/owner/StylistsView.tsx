@@ -3,6 +3,7 @@ import { Plus, Edit3, Trash2, Phone, Users, X, Scissors } from 'lucide-react';
 import { Client, Salon, Stylist } from '../../types';
 import { cleanIndianPhone } from '../../lib/format';
 import { getErrorMessage, supabase } from '../../lib/supabase';
+import { ModalPortal } from '../ModalPortal';
 
 interface StylistsViewProps {
   salon: Salon;
@@ -148,8 +149,8 @@ export function StylistsView({ salon, stylists, clients, onRefresh, onToast }: S
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="glass-card-strong animate-fade-up w-full max-w-md rounded-3xl p-6 shadow-2xl">
+        <ModalPortal zIndexClass="z-[85]" onBackdropClick={() => setModalOpen(false)}>
+          <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-xl font-bold text-white">{editing ? 'Edit Stylist' : 'Add Stylist'}</h2>
               <button onClick={() => setModalOpen(false)} className="rounded-lg p-1 text-white/50 hover:bg-white/10">
@@ -181,7 +182,7 @@ export function StylistsView({ salon, stylists, clients, onRefresh, onToast }: S
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

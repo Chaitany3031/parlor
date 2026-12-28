@@ -4,6 +4,7 @@ import { CareStep, Salon, ServicePackage } from '../../types';
 import { DEFAULT_CARE_PACKAGES } from '../../lib/seedData';
 import { formatINR } from '../../lib/format';
 import { getErrorMessage, supabase } from '../../lib/supabase';
+import { ModalPortal } from '../ModalPortal';
 
 interface PackagesViewProps {
   salon: Salon;
@@ -165,8 +166,8 @@ export function PackagesView({ salon, packages, onRefresh, onToast }: PackagesVi
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="glass-card-strong animate-fade-up max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl p-6 shadow-2xl">
+        <ModalPortal zIndexClass="z-[85]" onBackdropClick={() => setModalOpen(false)}>
+          <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-3xl p-5 sm:p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-xl font-bold text-white">{editing ? 'Edit Care Plan' : 'New Care Plan'}</h2>
               <button onClick={() => setModalOpen(false)} className="rounded-lg p-1 text-white/50 hover:bg-white/10">
@@ -231,7 +232,7 @@ export function PackagesView({ salon, packages, onRefresh, onToast }: PackagesVi
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

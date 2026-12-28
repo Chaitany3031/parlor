@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { ModalPortal } from './ModalPortal';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -37,8 +38,8 @@ export function ConfirmModal({
     : true;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="glass-card-strong animate-fade-up w-full max-w-md rounded-3xl p-6 shadow-2xl">
+    <ModalPortal zIndexClass="z-[90]" onBackdropClick={onClose}>
+      <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div
@@ -98,6 +99,6 @@ export function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

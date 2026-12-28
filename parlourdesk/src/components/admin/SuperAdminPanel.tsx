@@ -42,6 +42,7 @@ import { formatDateDDMMYYYY, formatINR } from '../../lib/format';
 import { getErrorMessage, supabase } from '../../lib/supabase';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { ConfirmModal } from '../ConfirmModal';
+import { ModalPortal } from '../ModalPortal';
 import { SiteCmsEditor } from './SiteCmsEditor';
 import { SiteCms } from '../../types/cms';
 import { mergeSiteCms } from '../../lib/defaultCms';
@@ -865,8 +866,8 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
 
       {/* Suspend Lockout Modal */}
       {suspendTarget && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="glass-card-strong animate-fade-up w-full max-w-md rounded-3xl p-6 shadow-2xl">
+        <ModalPortal zIndexClass="z-[90]" onBackdropClick={() => setSuspendTarget(null)}>
+          <div className="glass-card-strong animate-fade-up my-auto max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-3xl p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">Suspend {suspendTarget.salon_name}?</h3>
               <button onClick={() => setSuspendTarget(null)} className="rounded-lg p-1 text-white/50 hover:bg-white/10">
@@ -896,7 +897,7 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Permanent Delete Salon Modal */}
