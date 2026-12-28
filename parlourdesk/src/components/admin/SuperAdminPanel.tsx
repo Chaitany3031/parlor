@@ -816,8 +816,11 @@ export function SuperAdminPanel({ userEmail, onSignOut, onCmsUpdated, onToast }:
               <h2 className="flex items-center gap-2 text-base font-bold text-white">
                 <UserPlus className="h-4 w-4 text-[#F2A7C3]" /> Super Admin Access Emails
               </h2>
-              <p className="mt-1 text-xs text-white/55">
-                Any email listed here automatically opens this Admin Panel when signing in.
+              <p className="mt-1 text-xs leading-relaxed text-white/60">
+                <strong className="text-white/85">2-step secure flow:</strong> (1) Add the email below to grant Admin
+                Panel access. (2) Create their login &amp; password in{' '}
+                <strong className="text-[#E8C67D]">Supabase Dashboard → Authentication → Users → Add user</strong> (turn
+                on Auto Confirm). Passwords are never stored in this table.
               </p>
             </div>
             <form onSubmit={handleAddAdmin} className="flex flex-col gap-2 sm:flex-row">

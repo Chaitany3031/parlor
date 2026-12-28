@@ -4,14 +4,13 @@ import {
   ArrowLeft,
   Store,
   Smartphone,
-  ShieldCheck,
   Loader2,
   Eye,
   EyeOff,
   Download,
 } from 'lucide-react';
 import { getErrorMessage, supabase } from '../lib/supabase';
-import { DEFAULT_ADMIN_HINT_EMAIL, DEFAULT_PLAN_PRICES, SAAS_PLANS } from '../lib/config';
+import { DEFAULT_PLAN_PRICES, SAAS_PLANS } from '../lib/config';
 import { DEFAULT_CARE_PACKAGES, SIGNATURE_SERVICES } from '../lib/seedData';
 import { cleanIndianPhone, formatINR, generateSalonCode } from '../lib/format';
 import { ClientPortalData, SaasPlan } from '../types';
@@ -342,15 +341,6 @@ export function AuthPage({
                     {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                     {loading ? 'Signing in...' : 'Login'}
                   </button>
-
-                  <div className="rounded-xl border border-white/8 bg-black/30 p-3 text-[11px] leading-relaxed text-white/55">
-                    <span className="inline-flex items-center gap-1 font-bold text-[#E8C67D]">
-                      <ShieldCheck className="h-3.5 w-3.5" /> Super Admin Access:
-                    </span>{' '}
-                    Sign in with <span className="font-mono text-white/80">{DEFAULT_ADMIN_HINT_EMAIL}</span> (or any
-                    email added to <span className="font-mono text-white/80">salon_platform_admins</span> in Supabase)
-                    to open the SaaS Admin Panel.
-                  </div>
                 </form>
               ) : (
                 <form onSubmit={handleOwnerSignup} className="space-y-3.5">

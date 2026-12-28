@@ -1,4 +1,4 @@
-import { PLAN_DURATION_DAYS } from './config';
+import { NO_PACKAGE_PLAN, PLAN_DURATION_DAYS } from './config';
 
 export function formatINR(amount: number | string | null | undefined): string {
   const num = Number(amount ?? 0);
@@ -53,7 +53,12 @@ export function daysUntil(dateISO: string | null | undefined): number {
   return Math.round((targetDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+export function isWalkinPlan(planName: string | null | undefined): boolean {
+  return (planName || '') === NO_PACKAGE_PLAN;
+}
+
 export function calcExpiryDate(startDateISO: string, planName: string): string {
+  if (isWalkinPlan(planName)) return '2099-12-31';
   const days = PLAN_DURATION_DAYS[planName] ?? 30;
   return addDaysISO(startDateISO, days);
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Delete, ArrowLeft, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
 import { Client, Salon } from '../../types';
-import { cleanIndianPhone, daysUntil, formatINR, getInitials } from '../../lib/format';
+import { cleanIndianPhone, daysUntil, formatINR, getInitials, isWalkinPlan } from '../../lib/format';
 import { getErrorMessage, supabase } from '../../lib/supabase';
 
 interface CheckinDeskProps {
@@ -44,8 +44,9 @@ export function CheckinDesk({ salon, clients, onBack, onRefresh }: CheckinDeskPr
       return;
     }
 
-    const left = daysUntil(found.expiry_date);
-    if (left < 0) {
+    const walkin = isWalkinPlan(found.plan);
+    const left = walkin ? -1 : daysUntil(found.expiry_date);
+    if (!walkin && left < 0) {
       setResult({ type: 'expired', client: found });
       setChecking(false);
       return;
@@ -54,7 +55,7 @@ export function CheckinDesk({ salon, clients, onBack, onRefresh }: CheckinDeskPr
     const { error: visitErr } = await supabase.from('salon_visits').insert({
       salon_id: salon.id,
       client_id: found.id,
-      service_note: `${found.plan} Visit Check-in`,
+      service_note: walkin ? 'Walk-in Visit Check-in' : `${found.plan} Visit Check-in`,
       is_demo: false,
     });
     if (visitErr) {
@@ -103,7 +104,9 @@ export function CheckinDesk({ salon, clients, onBack, onRefresh }: CheckinDeskPr
             <CheckCircle2 className="mx-auto mt-6 h-12 w-12 text-emerald-400" />
             <h1 className="mt-3 font-display text-4xl font-bold text-white">Welcome {result.client.name}!</h1>
             <p className="mt-2 text-xl font-bold text-emerald-300">
-              {result.daysLeft} day{result.daysLeft === 1 ? '' : 's'} left on {result.client.plan}
+              {isWalkinPlan(result.client.plan)
+                ? 'Walk-in Client · Enjoy your visit!'
+                : `${result.daysLeft} day${result.daysLeft === 1 ? '' : 's'} left on ${result.client.plan}`}
             </p>
             <p className="mt-6 text-xs text-white/55">Visit checked in · Resetting in 4 seconds...</p>
           </div>

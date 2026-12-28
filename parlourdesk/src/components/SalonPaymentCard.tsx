@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { QrCode, Copy, Check, Smartphone, MessageCircle, X, ZoomIn } from 'lucide-react';
 import { SalonPaymentInfo } from '../types';
 import { buildUpiPayUrl, buildWhatsAppUrl, formatINR } from '../lib/format';
+import { ModalPortal } from './ModalPortal';
 
 interface SalonPaymentCardProps {
   salonName: string;
   salonPhone: string;
   paymentInfo: SalonPaymentInfo;
-  amount: number;
+  amount?: number;
   label: string;
   customerName: string;
   customerPhone?: string;
@@ -36,7 +37,8 @@ export function SalonPaymentCard({
     setTimeout(() => setCopied(false), 1800);
   }
 
-  const confirmMsg = `Hi ${salonName}! I just paid ${formatINR(amount)} for ${label}.\nName: ${customerName}${
+  const hasAmount = typeof amount === 'number' && Number.isFinite(amount) && amount > 0;
+  const confirmMsg = `Hi ${salonName}! I just paid${hasAmount ? ` ${formatINR(amount)}` : ''} for ${label}.\nName: ${customerName}${
     customerPhone ? `\nPhone: +91 ${customerPhone}` : ''
   }${utr.trim() ? `\nUTR / Ref: ${utr.trim()}` : ''}\nPlease confirm my payment! ✨`;
 
@@ -49,7 +51,7 @@ export function SalonPaymentCard({
               <QrCode className="h-3.5 w-3.5" /> Direct Pay to Salon (Optional)
             </p>
             <h3 className="mt-1 text-base font-bold text-white">
-              Pay {formatINR(amount)} for {label}
+              {hasAmount ? `Pay ${formatINR(amount)} for ${label}` : `Pay for ${label}`}
             </h3>
             {paymentInfo.note && <p className="mt-0.5 text-xs text-white/60">{paymentInfo.note}</p>}
           </div>
@@ -96,10 +98,10 @@ export function SalonPaymentCard({
                 </div>
 
                 <a
-                  href={buildUpiPayUrl(paymentInfo.upi_id, salonName, amount, label)}
+                  href={buildUpiPayUrl(paymentInfo.upi_id, salonName, hasAmount ? amount : undefined, label)}
                   className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs"
                 >
-                  <Smartphone className="h-4 w-4" /> Pay {formatINR(amount)} via UPI App
+                  <Smartphone className="h-4 w-4" /> {hasAmount ? `Pay ${formatINR(amount)} via UPI App` : 'Pay via UPI App'}
                 </a>
               </>
             )}
@@ -128,14 +130,8 @@ export function SalonPaymentCard({
 
       {/* Fullscreen QR Zoom Modal */}
       {zoomOpen && paymentInfo.qr_url && (
-        <div
-          onClick={() => setZoomOpen(false)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-5 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-white p-5 text-center text-[#141016] shadow-2xl"
-          >
+        <ModalPortal zIndexClass="z-[100]" onBackdropClick={() => setZoomOpen(false)}>
+          <div className="my-auto w-full max-w-sm rounded-3xl bg-white p-5 text-center text-[#141016] shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <span className="font-display text-base font-bold">{salonName}</span>
               <button onClick={() => setZoomOpen(false)} className="rounded-lg p-1 hover:bg-black/10">
@@ -147,10 +143,10 @@ export function SalonPaymentCard({
               alt={`${salonName} QR Code`}
               className="mx-auto max-h-80 w-full rounded-2xl border border-black/10 object-contain"
             />
-            <p className="mt-3 text-sm font-extrabold text-[#0B090C]">Amount: {formatINR(amount)}</p>
+            {hasAmount && <p className="mt-3 text-sm font-extrabold text-[#0B090C]">Amount: {formatINR(amount)}</p>}
             {hasUpi && <p className="font-mono text-xs text-black/65">{paymentInfo.upi_id}</p>}
           </div>
-        </div>
+        </ModalPortal>
       )}
     </>
   );

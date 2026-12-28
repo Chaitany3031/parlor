@@ -35,9 +35,16 @@ import {
   generateReceiptNo,
   getClientStatus,
   getInitials,
+  isWalkinPlan,
   todayISO,
 } from '../../lib/format';
-import { DEFAULT_PLAN_PRICES, SAAS_PLANS, SKIN_TYPES } from '../../lib/config';
+import {
+  CUSTOM_SKIN_TYPE_OPTION,
+  DEFAULT_PLAN_PRICES,
+  NO_PACKAGE_PLAN,
+  SAAS_PLANS,
+  SKIN_TYPES,
+} from '../../lib/config';
 import { getErrorMessage, supabase, uploadMediaFile } from '../../lib/supabase';
 import { ModalPortal } from '../ModalPortal';
 import { ConfirmModal } from '../ConfirmModal';
@@ -66,7 +73,7 @@ export function ClientsView({
   onToast,
 }: ClientsViewProps) {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'active' | 'due_soon' | 'expired'>('all');
+  const [filter, setFilter] = useState<'all' | 'active' | 'due_soon' | 'expired' | 'walkin'>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
@@ -84,10 +91,12 @@ export function ClientsView({
   const [gender, setGender] = useState('Female');
   const [age, setAge] = useState('');
   const [skinType, setSkinType] = useState('Normal');
+  const [customSkinType, setCustomSkinType] = useState('');
   const [beautyNotes, setBeautyNotes] = useState('');
   const [plan, setPlan] = useState(planNames[0] || '1 Month');
   const [startDate, setStartDate] = useState(todayISO());
   const [feePaidNow, setFeePaidNow] = useState(true);
+  const [customAmount, setCustomAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('UPI');
   const [stylistId, setStylistId] = useState('');
   const [packageId, setPackageId] = useState('');
@@ -96,8 +105,14 @@ export function ClientsView({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return clients.filter((c) => {
-      const status = getClientStatus(c.expiry_date);
-      if (filter !== 'all' && status !== filter) return false;
+      const walkin = isWalkinPlan(c.plan);
+      if (filter === 'walkin') {
+        if (!walkin) return false;
+      } else if (filter !== 'all') {
+        if (walkin) return false;
+        const status = getClientStatus(c.expiry_date);
+        if (status !== filter) return false;
+      }
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -115,38 +130,56 @@ export function ClientsView({
       onToast('info', 'Basic plan supports up to 100 clients. Upgrade to Pro for unlimited clients.');
       return;
     }
+    const defaultPlan = planNames[0] || '1 Month';
     setEditing(null);
     setName('');
     setPhone('');
     setGender('Female');
     setAge('');
     setSkinType('Normal');
+    setCustomSkinType('');
     setBeautyNotes('');
-    setPlan(planNames[0] || '1 Month');
+    setPlan(defaultPlan);
     setStartDate(todayISO());
     setFeePaidNow(true);
+    setCustomAmount(String(planPrices[defaultPlan] ?? 1499));
     setPaymentMode('UPI');
     setStylistId(stylists[0]?.id || '');
-    setPackageId(packages[0]?.id || '');
+    setPackageId('');
     setPhotoUrl('');
     setModalOpen(true);
   }
 
   function openEdit(c: Client) {
+    const savedSkin = (c.skin_type || 'Normal').trim();
+    const isPresetSkin = SKIN_TYPES.includes(savedSkin);
     setEditing(c);
     setName(c.name);
     setPhone(c.phone);
     setGender(c.gender || 'Female');
     setAge(c.age ? String(c.age) : '');
-    setSkinType(c.skin_type || 'Normal');
+    setSkinType(isPresetSkin ? savedSkin : CUSTOM_SKIN_TYPE_OPTION);
+    setCustomSkinType(isPresetSkin ? '' : savedSkin);
     setBeautyNotes(c.beauty_notes || '');
     setPlan(c.plan);
     setStartDate(c.start_date);
     setFeePaidNow(false);
+    setCustomAmount(String(c.fee ?? 0));
     setStylistId(c.stylist_id || '');
     setPackageId(c.package_id || '');
     setPhotoUrl(c.photo_url || '');
     setModalOpen(true);
+  }
+
+  function handlePlanChange(nextPlan: string) {
+    setPlan(nextPlan);
+    if (isWalkinPlan(nextPlan)) {
+      setFeePaidNow(false);
+      setCustomAmount('');
+    } else {
+      setCustomAmount(String(planPrices[nextPlan] ?? 1499));
+      if (!editing) setFeePaidNow(true);
+    }
   }
 
   async function handlePhotoUpload(file: File | undefined) {
@@ -170,8 +203,18 @@ export function ClientsView({
       onToast('error', 'Enter client name and a valid 10-digit Indian mobile number.');
       return;
     }
-    const fee = Number(planPrices[plan] ?? 1499);
+    const walkin = isWalkinPlan(plan);
+    const listFee = walkin ? 0 : Number(planPrices[plan] ?? 1499);
+    const finalSkinType =
+      skinType === CUSTOM_SKIN_TYPE_OPTION ? customSkinType.trim() || 'Normal' : skinType;
     const expiryDate = calcExpiryDate(startDate, plan);
+
+    const parsedAmount =
+      customAmount.trim() === '' ? listFee : Number(customAmount);
+    if (!editing && feePaidNow && (!Number.isFinite(parsedAmount) || parsedAmount < 0)) {
+      onToast('error', 'Enter a valid payment amount (₹0 or more).');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -183,10 +226,10 @@ export function ClientsView({
             phone: clean,
             gender,
             age: age ? Number(age) : null,
-            skin_type: skinType,
+            skin_type: finalSkinType,
             beauty_notes: beautyNotes.trim(),
             plan,
-            fee,
+            fee: listFee,
             start_date: startDate,
             expiry_date: expiryDate,
             stylist_id: stylistId || null,
@@ -206,10 +249,10 @@ export function ClientsView({
             phone: clean,
             gender,
             age: age ? Number(age) : null,
-            skin_type: skinType,
+            skin_type: finalSkinType,
             beauty_notes: beautyNotes.trim(),
             plan,
-            fee,
+            fee: listFee,
             start_date: startDate,
             expiry_date: expiryDate,
             stylist_id: stylistId || null,
@@ -224,15 +267,17 @@ export function ClientsView({
         if (feePaidNow && created) {
           const receiptNo = generateReceiptNo();
           const paidAt = new Date().toISOString();
+          const paidAmount = Math.round(parsedAmount);
+          const validTill = walkin ? startDate : expiryDate;
           const { error: payErr } = await supabase.from('salon_payments').insert({
             salon_id: salon.id,
             client_id: created.id,
             receipt_no: receiptNo,
-            plan,
-            amount: fee,
+            plan: walkin ? 'Walk-in Service' : plan,
+            amount: paidAmount,
             mode: paymentMode,
             paid_at: paidAt,
-            valid_till: expiryDate,
+            valid_till: validTill,
             is_demo: false,
           });
           if (payErr) throw payErr;
@@ -245,11 +290,11 @@ export function ClientsView({
             receiptNo,
             clientName: created.name,
             clientPhone: created.phone,
-            plan,
-            amount: fee,
+            plan: walkin ? 'Walk-in Service' : plan,
+            amount: paidAmount,
             mode: paymentMode,
             paidAt,
-            validTill: expiryDate,
+            validTill,
           });
         }
         onToast('success', `${name.trim()} added!`);
@@ -280,7 +325,14 @@ export function ClientsView({
     }
   }
 
-  function statusBadge(expiryDate: string) {
+  function statusBadge(expiryDate: string, planName?: string) {
+    if (isWalkinPlan(planName)) {
+      return (
+        <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold text-sky-300">
+          Walk-in
+        </span>
+      );
+    }
     const status = getClientStatus(expiryDate);
     const left = daysUntil(expiryDate);
     if (status === 'expired') {
@@ -334,6 +386,7 @@ export function ClientsView({
             { id: 'active', label: 'Active' },
             { id: 'due_soon', label: 'Due Soon' },
             { id: 'expired', label: 'Expired' },
+            { id: 'walkin', label: 'Walk-in' },
           ].map((f) => (
             <button
               key={f.id}
@@ -391,17 +444,26 @@ export function ClientsView({
                     </div>
                     <p className="text-xs text-white/55">+91 {c.phone}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      {statusBadge(c.expiry_date)}
-                      <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-white/70">
-                        {c.plan}
-                      </span>
+                      {statusBadge(c.expiry_date, c.plan)}
+                      {!isWalkinPlan(c.plan) && (
+                        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-white/70">
+                          {c.plan}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-3 text-xs">
                   <div className="text-white/55">
-                    <span className="font-bold text-white">{formatINR(c.fee)}</span> · Exp {formatDateDDMMYYYY(c.expiry_date)}
+                    {isWalkinPlan(c.plan) ? (
+                      <span className="font-semibold text-sky-300">Pay per visit</span>
+                    ) : (
+                      <>
+                        <span className="font-bold text-white">{formatINR(c.fee)}</span> · Exp{' '}
+                        {formatDateDDMMYYYY(c.expiry_date)}
+                      </>
+                    )}
                     {st && <p className="text-[10px] text-[#E8C67D]">Stylist: {st.name}</p>}
                   </div>
                   <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -461,7 +523,7 @@ export function ClientsView({
                   <p className="flex items-center gap-1.5 text-xs text-white/60">
                     <Phone className="h-3 w-3" /> +91 {selectedClient.phone}
                   </p>
-                  <div className="mt-1.5">{statusBadge(selectedClient.expiry_date)}</div>
+                  <div className="mt-1.5">{statusBadge(selectedClient.expiry_date, selectedClient.plan)}</div>
                 </div>
               </div>
               <button
@@ -475,11 +537,19 @@ export function ClientsView({
             <div className="mt-5 grid grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-xl bg-black/35 p-3">
                 <span className="text-white/45">Package</span>
-                <p className="mt-0.5 font-bold text-white">{selectedClient.plan} ({formatINR(selectedClient.fee)})</p>
+                <p className="mt-0.5 font-bold text-white">
+                  {isWalkinPlan(selectedClient.plan)
+                    ? 'Walk-in (No Package)'
+                    : `${selectedClient.plan} (${formatINR(selectedClient.fee)})`}
+                </p>
               </div>
               <div className="rounded-xl bg-black/35 p-3">
                 <span className="text-white/45">Valid Till</span>
-                <p className="mt-0.5 font-bold text-white">{formatDateDDMMYYYY(selectedClient.expiry_date)}</p>
+                <p className="mt-0.5 font-bold text-white">
+                  {isWalkinPlan(selectedClient.plan)
+                    ? 'Pay per visit'
+                    : formatDateDDMMYYYY(selectedClient.expiry_date)}
+                </p>
               </div>
               <div className="rounded-xl bg-black/35 p-3">
                 <span className="text-white/45">Skin Type</span>
@@ -568,7 +638,9 @@ export function ClientsView({
               <a
                 href={buildWhatsAppUrl(
                   selectedClient.phone,
-                  `Hi ${selectedClient.name}, your ${selectedClient.plan} package at ${salon.salon_name} is valid till ${formatDateDDMMYYYY(selectedClient.expiry_date)}. ✨`
+                  isWalkinPlan(selectedClient.plan)
+                    ? `Hi ${selectedClient.name}, greetings from ${salon.salon_name}! Let us know when you’d like to book your next pampering visit. ✨`
+                    : `Hi ${selectedClient.name}, your ${selectedClient.plan} package at ${salon.salon_name} is valid till ${formatDateDDMMYYYY(selectedClient.expiry_date)}. ✨`
                 )}
                 target="_blank"
                 rel="noreferrer"
@@ -652,14 +724,30 @@ export function ClientsView({
                     {SKIN_TYPES.map((st) => (
                       <option key={st} value={st}>{st}</option>
                     ))}
+                    <option value={CUSTOM_SKIN_TYPE_OPTION}>Other (Manual)</option>
                   </select>
                 </div>
               </div>
 
+              {skinType === CUSTOM_SKIN_TYPE_OPTION && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-white/70">
+                    Custom Skin Type / Concern
+                  </label>
+                  <input
+                    className="input-dark"
+                    placeholder="e.g. Acne-prone, Rosacea, Mature, Dehydrated"
+                    value={customSkinType}
+                    onChange={(e) => setCustomSkinType(e.target.value)}
+                  />
+                </div>
+              )}
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-white/70">Package Plan</label>
-                  <select className="input-dark" value={plan} onChange={(e) => setPlan(e.target.value)}>
+                  <label className="mb-1 block text-xs font-semibold text-white/70">Package Plan (Optional)</label>
+                  <select className="input-dark" value={plan} onChange={(e) => handlePlanChange(e.target.value)}>
+                    <option value={NO_PACKAGE_PLAN}>Walk-in / No Package</option>
                     {planNames.map((pn) => (
                       <option key={pn} value={pn}>
                         {pn} — {formatINR(planPrices[pn])}
@@ -668,7 +756,9 @@ export function ClientsView({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-white/70">Start Date</label>
+                  <label className="mb-1 block text-xs font-semibold text-white/70">
+                    {isWalkinPlan(plan) ? 'Visit Date' : 'Start Date'}
+                  </label>
                   <input
                     type="date"
                     className="input-dark"
@@ -676,15 +766,21 @@ export function ClientsView({
                     onChange={(e) => setStartDate(e.target.value)}
                     required
                   />
-                  <p className="mt-1 text-[10px] text-emerald-300">
-                    Expiry auto-set: {formatDateDDMMYYYY(calcExpiryDate(startDate, plan))}
-                  </p>
+                  {isWalkinPlan(plan) ? (
+                    <p className="mt-1 text-[10px] text-sky-300">
+                      Pay-per-visit — won’t show as expired or in Fees Due
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[10px] text-emerald-300">
+                      Expiry auto-set: {formatDateDDMMYYYY(calcExpiryDate(startDate, plan))}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-white/70">Assign Stylist</label>
+                  <label className="mb-1 block text-xs font-semibold text-white/70">Assign Stylist (Optional)</label>
                   <select className="input-dark" value={stylistId} onChange={(e) => setStylistId(e.target.value)}>
                     <option value="">None</option>
                     {stylists.map((s) => (
@@ -693,7 +789,7 @@ export function ClientsView({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-white/70">Care Routine Plan</label>
+                  <label className="mb-1 block text-xs font-semibold text-white/70">Care Routine Plan (Optional)</label>
                   <select className="input-dark" value={packageId} onChange={(e) => setPackageId(e.target.value)}>
                     <option value="">None</option>
                     {packages.map((p) => (
@@ -714,7 +810,7 @@ export function ClientsView({
               </div>
 
               {!editing && (
-                <div className="rounded-2xl border border-white/10 bg-black/35 p-3.5">
+                <div className="rounded-2xl border border-white/10 bg-black/35 p-3.5 space-y-3">
                   <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-white">
                     <input
                       type="checkbox"
@@ -722,26 +818,67 @@ export function ClientsView({
                       onChange={(e) => setFeePaidNow(e.target.checked)}
                       className="h-4 w-4 accent-[#F2A7C3]"
                     />
-                    Fee paid now ({formatINR(planPrices[plan] ?? 1499)}) — generate receipt
+                    {isWalkinPlan(plan)
+                      ? 'Record payment now — generate receipt'
+                      : `Fee paid now — generate receipt`}
                   </label>
-                  {feePaidNow && (
-                    <div className="mt-2.5 flex gap-2">
-                      {(['UPI', 'Cash', 'Card'] as PaymentMode[]).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setPaymentMode(m)}
-                          className={`flex-1 rounded-xl py-1.5 text-xs font-bold border transition ${
-                            paymentMode === m
-                              ? 'border-[#F2A7C3] bg-[#F2A7C3]/20 text-[#F2A7C3]'
-                              : 'border-white/10 text-white/60'
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  {feePaidNow && (() => {
+                    const listPrice = isWalkinPlan(plan) ? 0 : Number(planPrices[plan] ?? 1499);
+                    const entered = customAmount.trim() === '' ? listPrice : Number(customAmount);
+                    const diff = Number.isFinite(entered) ? listPrice - entered : 0;
+                    return (
+                      <div className="space-y-2.5">
+                        <div>
+                          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                            <label className="font-semibold text-white/70">
+                              Receipt Amount (₹){' '}
+                              <span className="font-normal text-white/45">(editable for discount)</span>
+                            </label>
+                            {!isWalkinPlan(plan) && diff > 0 && (
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                Discount: {formatINR(diff)}
+                              </span>
+                            )}
+                            {!isWalkinPlan(plan) && diff < 0 && (
+                              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                                +{formatINR(Math.abs(diff))} extra
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            step="1"
+                            className="input-dark"
+                            placeholder={isWalkinPlan(plan) ? 'Enter bill amount (₹)' : String(listPrice)}
+                            value={customAmount}
+                            onChange={(e) => setCustomAmount(e.target.value)}
+                          />
+                          {!isWalkinPlan(plan) && (
+                            <p className="mt-1 text-[10px] text-white/45">
+                              Standard plan price: {formatINR(listPrice)}. Editing only affects this receipt.
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          {(['UPI', 'Cash', 'Card'] as PaymentMode[]).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setPaymentMode(m)}
+                              className={`flex-1 rounded-xl py-1.5 text-xs font-bold border transition ${
+                                paymentMode === m
+                                  ? 'border-[#F2A7C3] bg-[#F2A7C3]/20 text-[#F2A7C3]'
+                                  : 'border-white/10 text-white/60'
+                              }`}
+                            >
+                              {m}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

@@ -18,6 +18,7 @@ import {
   formatDateTime,
   formatINR,
   getInitials,
+  isWalkinPlan,
 } from '../lib/format';
 import { SalonPaymentCard } from './SalonPaymentCard';
 
@@ -29,13 +30,14 @@ export function ClientPortal({
   onSignOut: () => void;
 }) {
   const { salon, client, stylist, package: carePkg, payments, visits, appointments } = data;
-  const daysLeft = daysUntil(client.expiry_date);
+  const isWalkin = isWalkinPlan(client.plan);
+  const daysLeft = isWalkin ? 0 : daysUntil(client.expiry_date);
   const totalRingDays = 30;
-  const pct = Math.max(0, Math.min(1, daysLeft / totalRingDays));
+  const pct = isWalkin ? 1 : Math.max(0, Math.min(1, daysLeft / totalRingDays));
   const radius = 52;
   const circ = 2 * Math.PI * radius;
   const dashOffset = circ * (1 - pct);
-  const isExpired = daysLeft < 0;
+  const isExpired = !isWalkin && daysLeft < 0;
 
   // Build current month calendar grid
   const now = new Date();
@@ -49,7 +51,9 @@ export function ClientPortal({
   const schedule = Array.isArray(carePkg?.schedule) ? carePkg!.schedule : [];
   const todayStep = schedule.length > 0 ? schedule[now.getDay() % schedule.length] : null;
 
-  const renewMessage = `Hi ${salon.salon_name}! I am ${client.name} (+91 ${client.phone}). I would like to renew my ${client.plan} beauty package / book an appointment. Please share available slots. ✨`;
+  const renewMessage = isWalkin
+    ? `Hi ${salon.salon_name}! I am ${client.name} (+91 ${client.phone}). I would like to book an appointment or ask about beauty packages. Please share available slots. ✨`
+    : `Hi ${salon.salon_name}! I am ${client.name} (+91 ${client.phone}). I would like to renew my ${client.plan} beauty package / book an appointment. Please share available slots. ✨`;
 
   return (
     <div className="hero-mesh min-h-screen px-4 pb-20 pt-5 text-white">
@@ -95,7 +99,7 @@ export function ClientPortal({
               <p className="text-xs text-white/55">Welcome back,</p>
               <h1 className="truncate font-display text-xl font-bold text-white">{client.name}</h1>
               <span className="mt-1 inline-flex rounded-full bg-[#F2A7C3]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#F2A7C3]">
-                {client.plan} · {client.skin_type || 'Normal'} Skin
+                {isWalkin ? 'Walk-in Client' : client.plan} · {client.skin_type || 'Normal'} Skin
               </span>
             </div>
           </div>
@@ -108,7 +112,7 @@ export function ClientPortal({
                   cx="60"
                   cy="60"
                   r={radius}
-                  stroke={isExpired ? '#FB7185' : daysLeft <= 3 ? '#FBBF24' : '#34D399'}
+                  stroke={isWalkin ? '#38BDF8' : isExpired ? '#FB7185' : daysLeft <= 3 ? '#FBBF24' : '#34D399'}
                   strokeWidth="10"
                   fill="none"
                   strokeLinecap="round"
@@ -118,20 +122,29 @@ export function ClientPortal({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className={`text-2xl font-extrabold ${isExpired ? 'text-rose-400' : 'text-white'}`}>
-                  {isExpired ? 0 : daysLeft}
-                </span>
-                <span className="text-[10px] font-semibold uppercase text-white/55">
-                  {isExpired ? 'Expired' : 'Days Left'}
-                </span>
+                {isWalkin ? (
+                  <>
+                    <span className="text-sm font-extrabold text-sky-300">Walk-in</span>
+                    <span className="text-[9px] font-semibold uppercase text-white/55">Pay / Visit</span>
+                  </>
+                ) : (
+                  <>
+                    <span className={`text-2xl font-extrabold ${isExpired ? 'text-rose-400' : 'text-white'}`}>
+                      {isExpired ? 0 : daysLeft}
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase text-white/55">
+                      {isExpired ? 'Expired' : 'Days Left'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
             <div className="flex-1 space-y-2 text-xs">
               <div>
-                <p className="text-white/45">Valid Till</p>
-                <p className={`text-sm font-bold ${isExpired ? 'text-rose-400' : 'text-emerald-300'}`}>
-                  {formatDateDDMMYYYY(client.expiry_date)}
+                <p className="text-white/45">{isWalkin ? 'Membership' : 'Valid Till'}</p>
+                <p className={`text-sm font-bold ${isWalkin ? 'text-sky-300' : isExpired ? 'text-rose-400' : 'text-emerald-300'}`}>
+                  {isWalkin ? 'No Active Package' : formatDateDDMMYYYY(client.expiry_date)}
                 </p>
               </div>
               <div>
@@ -165,8 +178,8 @@ export function ClientPortal({
             salonName={salon.salon_name}
             salonPhone={salon.phone}
             paymentInfo={salon.payment_info}
-            amount={Number(client.fee || 0)}
-            label={`${client.plan} Membership`}
+            amount={isWalkin ? undefined : Number(client.fee || 0)}
+            label={isWalkin ? 'Walk-in Salon Visit' : `${client.plan} Membership`}
             customerName={client.name}
             customerPhone={client.phone}
           />

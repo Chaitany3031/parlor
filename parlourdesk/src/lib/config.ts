@@ -93,3 +93,7 @@ export const APPOINTMENT_TIME_SLOTS = [
 ];
 
 export const SKIN_TYPES = ['Normal', 'Oily', 'Dry', 'Combination', 'Sensitive'];
+
+export const NO_PACKAGE_PLAN = 'Walk-in (No Package)';
+
+export const CUSTOM_SKIN_TYPE_OPTION = 'Other (Custom)';

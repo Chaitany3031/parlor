@@ -8,6 +8,7 @@ import {
   formatDateDDMMYYYY,
   formatINR,
   generateReceiptNo,
+  isWalkinPlan,
   todayISO,
 } from '../../lib/format';
 import { DEFAULT_PLAN_PRICES } from '../../lib/config';
@@ -28,28 +29,42 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
   const planNames = Object.keys(planPrices);
 
   const [selectedPlan, setSelectedPlan] = useState(planNames[0] || '1 Month');
+  const [customAmount, setCustomAmount] = useState('');
   const [mode, setMode] = useState<PaymentMode>('UPI');
   const [saving, setSaving] = useState(false);
 
   const dues = useMemo(() => {
     return clients
-      .filter((c) => daysUntil(c.expiry_date) <= 3)
+      .filter((c) => !isWalkinPlan(c.plan) && daysUntil(c.expiry_date) <= 3)
       .sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
   }, [clients]);
 
   const totalPending = dues.reduce((sum, c) => sum + Number(c.fee || 0), 0);
 
   function openMarkPaid(c: Client) {
+    const defaultPlan = planPrices[c.plan] !== undefined ? c.plan : planNames[0] || '1 Month';
     setPayTarget(c);
-    setSelectedPlan(planPrices[c.plan] !== undefined ? c.plan : planNames[0] || '1 Month');
+    setSelectedPlan(defaultPlan);
+    setCustomAmount(String(planPrices[defaultPlan] ?? c.fee ?? 1499));
     setMode('UPI');
+  }
+
+  function handleSelectPlan(pn: string) {
+    setSelectedPlan(pn);
+    setCustomAmount(String(planPrices[pn] ?? 1499));
   }
 
   async function confirmMarkPaid() {
     if (!payTarget) return;
+    const listPrice = Number(planPrices[selectedPlan] ?? payTarget.fee ?? 1499);
+    const parsedAmount = customAmount.trim() === '' ? listPrice : Number(customAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      onToast('error', 'Enter a valid amount (₹0 or more).');
+      return;
+    }
+    const collectedAmount = Math.round(parsedAmount);
     setSaving(true);
     try {
-      const amount = Number(planPrices[selectedPlan] ?? payTarget.fee ?? 1499);
       const baseDate = daysUntil(payTarget.expiry_date) > 0 ? payTarget.expiry_date : todayISO();
       const newExpiry = calcExpiryDate(baseDate, selectedPlan);
       const receiptNo = generateReceiptNo();
@@ -59,7 +74,7 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
         .from('clients')
         .update({
           plan: selectedPlan,
-          fee: amount,
+          fee: listPrice,
           expiry_date: newExpiry,
         })
         .eq('id', payTarget.id);
@@ -70,7 +85,7 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
         client_id: payTarget.id,
         receipt_no: receiptNo,
         plan: selectedPlan,
-        amount,
+        amount: collectedAmount,
         mode,
         paid_at: paidAt,
         valid_till: newExpiry,
@@ -87,7 +102,7 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
         clientName: payTarget.name,
         clientPhone: payTarget.phone,
         plan: selectedPlan,
-        amount,
+        amount: collectedAmount,
         mode,
         paidAt,
         validTill: newExpiry,
@@ -201,7 +216,7 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
                     <button
                       key={pn}
                       type="button"
-                      onClick={() => setSelectedPlan(pn)}
+                      onClick={() => handleSelectPlan(pn)}
                       className={`rounded-xl border p-2.5 text-left transition ${
                         selectedPlan === pn
                           ? 'border-[#F2A7C3] bg-[#F2A7C3]/15'
@@ -215,33 +230,73 @@ export function FeesView({ salon, clients, onRefresh, onShowReceipt, onToast }: 
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-white/70">Payment Mode</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['UPI', 'Cash', 'Card'] as PaymentMode[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMode(m)}
-                      className={`rounded-xl border py-2.5 text-xs font-bold transition ${
-                        mode === m
-                          ? 'border-[#F2A7C3] bg-[#F2A7C3]/20 text-[#F2A7C3]'
-                          : 'border-white/10 text-white/65'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {(() => {
+                const listPrice = Number(planPrices[selectedPlan] ?? payTarget.fee ?? 1499);
+                const entered = customAmount.trim() === '' ? listPrice : Number(customAmount);
+                const diff = Number.isFinite(entered) ? listPrice - entered : 0;
+                const displayTotal = Number.isFinite(entered) && entered >= 0 ? Math.round(entered) : listPrice;
+                return (
+                  <>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                        <label className="font-semibold text-white/70">
+                          Final Amount (₹){' '}
+                          <span className="font-normal text-white/45">(apply discount if needed)</span>
+                        </label>
+                        {diff > 0 && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                            Discount: {formatINR(diff)}
+                          </span>
+                        )}
+                        {diff < 0 && (
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                            +{formatINR(Math.abs(diff))} extra
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        className="input-dark"
+                        value={customAmount}
+                        onChange={(e) => setCustomAmount(e.target.value)}
+                      />
+                      <p className="mt-1 text-[10px] text-white/45">
+                        Standard price: {formatINR(listPrice)}. Next renewal stays at the standard rate.
+                      </p>
+                    </div>
 
-              <button
-                onClick={confirmMarkPaid}
-                disabled={saving}
-                className="btn-primary w-full rounded-xl py-3 text-sm"
-              >
-                {saving ? 'Recording Payment...' : `Confirm ${formatINR(planPrices[selectedPlan])} & Generate Receipt`}
-              </button>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-white/70">Payment Mode</label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(['UPI', 'Cash', 'Card'] as PaymentMode[]).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setMode(m)}
+                            className={`rounded-xl border py-2.5 text-xs font-bold transition ${
+                              mode === m
+                                ? 'border-[#F2A7C3] bg-[#F2A7C3]/20 text-[#F2A7C3]'
+                                : 'border-white/10 text-white/65'
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={confirmMarkPaid}
+                      disabled={saving}
+                      className="btn-primary w-full rounded-xl py-3 text-sm"
+                    >
+                      {saving ? 'Recording Payment...' : `Confirm ${formatINR(displayTotal)} & Generate Receipt`}
+                    </button>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </ModalPortal>

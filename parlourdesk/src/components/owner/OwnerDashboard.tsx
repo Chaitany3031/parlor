@@ -28,6 +28,7 @@ import {
   formatDateDDMMYYYY,
   formatDateTime,
   formatINR,
+  isWalkinPlan,
   todayISO,
 } from '../../lib/format';
 
@@ -54,12 +55,13 @@ export function OwnerDashboard({
   const now = new Date();
   const today = todayISO();
 
-  const activeClients = clients.filter((c) => daysUntil(c.expiry_date) >= 0);
+  const activeClients = clients.filter((c) => isWalkinPlan(c.plan) || daysUntil(c.expiry_date) >= 0);
   const dueSoonClients = clients.filter((c) => {
+    if (isWalkinPlan(c.plan)) return false;
     const d = daysUntil(c.expiry_date);
     return d >= 0 && d <= 3;
   });
-  const expiredClients = clients.filter((c) => daysUntil(c.expiry_date) < 0);
+  const expiredClients = clients.filter((c) => !isWalkinPlan(c.plan) && daysUntil(c.expiry_date) < 0);
 
   const monthIncome = payments
     .filter((p) => {
@@ -87,6 +89,7 @@ export function OwnerDashboard({
 
   const expiringNext7 = clients
     .filter((c) => {
+      if (isWalkinPlan(c.plan)) return false;
       const d = daysUntil(c.expiry_date);
       return d >= 0 && d <= 7;
     })
